@@ -1,5 +1,5 @@
 /* ICLUB · Seguimiento: todo lo que hay que hacer con la gente, en un solo lugar.
-   - Postventa: mensajes después de la compra (a los 3 días para ver cómo va y a los 2 meses para que recomiende).
+   - Postventa: mensajes después de la compra (al día siguiente para ver cómo va y a los 2 meses para que recomiende).
      Se arman solos con el nombre y el equipo; un toque abre WhatsApp. No se repiten. Los textos y días se cambian en Ajustes.
    - Cobranza (recordatorios y atrasados), Consultas (Plan canje y ahorro), Oportunidades y Agenda (lo que anotás vos).
    db.panel.postventa = { 'ventaId|k': { st:'sent'|'skip', at, nota } } · db.panel.agenda = [{ id, phone, name, nota, f, done }] */
@@ -7,9 +7,9 @@
   'use strict';
   const A = window.ICA, M = window.ICLUBMetrics; const { esc } = A;
   const DEF = [
-    { k: 'p3', d: 3, t: '¿Cómo vas?', txt: 'Hola {nombre}! Soy Leo de iClub 👋 ¿Cómo vas con tu {equipo}? Si te surge cualquier duda, escribime y te ayudo 🙌' },
+    { k: 'p3', d: 1, t: '¿Cómo vas?', txt: 'Hola {nombre}! Soy Leo de iClub 👋 ¿Cómo vas con tu {equipo}? Si te surge cualquier duda, escribime y te ayudo 🙌' },
     { k: 'p60', d: 60, t: 'Que te recomiende', txt: 'Hola {nombre}! Espero que sigas disfrutando tu {equipo} 😊 Si conocés a alguien que quiera un iPhone, pasale tu código {codigo}: él tiene un descuento y vos sumás beneficio en tu próxima compra 🎁' }];
-  const cfg = () => { const c = (A.db.settings && A.db.settings.postventa) || {}; const pasos = (c.pasos && c.pasos.length ? c.pasos : DEF).filter((p) => p.k !== 'p25' && !/\{garantia\}/.test(p.txt || '')); return { on: c.on !== false, pasos: pasos.length ? pasos : DEF, desde: c.desde || null }; };
+  const cfg = () => { const c = (A.db.settings && A.db.settings.postventa) || {}; const pasos = (c.pasos && c.pasos.length ? c.pasos : DEF).filter((p) => p.k !== 'p25' && !/\{garantia\}/.test(p.txt || '')).map((p) => p.k === 'p3' && Number(p.d) === 3 ? Object.assign({}, p, { d: 1 }) : p); /* el "¿cómo vas?" va al día siguiente */ return { on: c.on !== false, pasos: pasos.length ? pasos : DEF, desde: c.desde || null }; };
   const pv = () => ((A.db.panel || {}).postventa) || {};
   const dayMs = 864e5, sod = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const codigo = (name, phone) => (String(name || '').split(' ')[0].normalize('NFD').replace(/[^A-Za-z]/g, '').toUpperCase() || 'ICLUB') + String(phone || '').slice(-4);

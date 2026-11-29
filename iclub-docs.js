@@ -165,6 +165,14 @@ const proxTxt = (q) => { const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const
     d.table([{ label: 'Cuota', w: 13, align: 'center', bold: true }, { label: 'Vencimiento', w: 25 }, { label: 'Importe', w: 26, align: 'right' }, { label: 'Pagado', w: 25, align: 'right' }, { label: 'Resta', w: 25, align: 'right' }, { label: 'Estado', w: 40, align: 'right', pill: true }],
       pc.cuotas.map((q) => { const row = [q.n + '/' + pc.n, q.d || '', money(q.req), money(q.paid), money(Math.max(0, q.req - q.paid)), qState(q, hoy)]; if (highlightN && highlightN.includes(q.n)) row.highlight = true; return row; }));
   }
+  /* Historial de pagos reales: cada pago con su fecha y monto exacto, y a qué cuotas se aplicó. */
+  function pagosTable(d, pc, thisPay) {
+    const ap = (pc.aplic || []).filter((a) => a.pago && Number(a.pago.imp) > 0); if (!ap.length) return;
+    const txt = (a) => { const it = a.items.map((x) => x.completa ? 'Cuota ' + x.n + ' completa' : 'Cuota ' + x.n + ': ' + money(x.monto) + ' a cuenta'); if (a.aCuenta > 0.004) it.push('A favor: ' + money(a.aCuenta)); return it.join(' · ') || '—'; };
+    d.section('Tus pagos', ap.length + (ap.length === 1 ? ' pago' : ' pagos') + ' · ' + money(ap.reduce((t, a) => t + Number(a.pago.imp || 0), 0)) + ' en total');
+    d.table([{ label: 'Fecha', w: 24 }, { label: 'Recibo', w: 34 }, { label: 'Pagó', w: 26, align: 'right', bold: true }, { label: 'Se aplicó a', w: 70 }],
+      ap.map((a) => { const row = [a.pago.f || '', a.pago.doc || a.pago.rc || '', money(a.pago.imp), txt(a)]; if (thisPay && a.pago === thisPay) row.highlight = true; return row; }));
+  }
   function plan(c, pm, upto) { const movs = upto == null ? c.movs : c.movs.slice(0, upto + 1); return P()._planCalc(Object.assign({}, c, { movs }), pm); }
 
   /* ---------- Comisiones del referidor (si el cliente también vende para ICLUB) ---------- */
@@ -211,7 +219,7 @@ const proxTxt = (q) => { const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const
     d.boxes([{ title: 'Cliente', rows: clientRows(c, phone) }, { title: 'Pago', rows: [['Recibo', m.doc || ''], ['Fecha', m.f + (hora ? ' · ' + hora : '')], ['Medio', medio], ['Cobró', m.by || ''], ['Aplicado a', pm ? productOf(pm) + ' · ' + pm.doc : 'Cuenta corriente']] }]);
     if (m.det) d.paragraph('Detalle: ' + m.det, 9, C.muted);
     const paidNow = pcA && pcB ? pcA.cuotas.filter((q) => q.paid - (pcB.cuotas[q.i] ? pcB.cuotas[q.i].paid : 0) > 0.005).map((q) => q.n) : [];
-    if (pcA) { d.section('Plan de cuotas', pcA.n + ' cuotas ' + (pcA.freq === 'Semanal' ? 'semanales' : 'mensuales')); d.progress(pcA.pagadas, pcA.n, 'Avance del plan después de este pago'); cuotasTable(d, pcA, paidNow); { const sob = pcA.cuotas.reduce((t, q) => t + (q.porSobrante || 0), 0); if (sob > 0.5) d.paragraph('Pagaste ' + money(sob) + ' de más en total: se descontó de las últimas cuotas.', 8.6, C.muted); } d.countdown(pcA); }
+    if (pcA) { d.section('Plan de cuotas', pcA.n + ' cuotas ' + (pcA.freq === 'Semanal' ? 'semanales' : 'mensuales')); d.progress(pcA.pagadas, pcA.n, 'Avance del plan después de este pago'); cuotasTable(d, pcA, paidNow); pagosTable(d, pcA, m); { const sob = pcA.cuotas.reduce((t, q) => t + (q.porSobrante || 0), 0); if (sob > 0.5) d.paragraph('Pagaste ' + money(sob) + ' de más en total: se descontó de las últimas cuotas.', 8.6, C.muted); } d.countdown(pcA); }
     const prox = pcA && pcA.prox;
     if (prox) d.paragraph(proxTxt(prox), 9.4, C.ink);
     comisiones(d, db, phone, idx);
@@ -245,7 +253,7 @@ const proxTxt = (q) => { const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const
     if (m.finan && Number(m.finan.adel)) cond.push(['Adelanto', money(m.finan.adel)]);
     if (pc && !pc.esContado) { cond.push(['Monto financiado en ' + pc.n + ' cuotas ' + (pc.freq === 'Semanal' ? 'semanales' : 'mensuales'), money(pc.base)]); }
     if (cond.length) { d.section('Condiciones de la compra'); d.table([{ label: 'Concepto', w: 95 }, { label: 'Importe', w: 75, align: 'right', bold: true }], cond); }
-    if (pc) { d.section('Plan de cuotas'); d.progress(pc.pagadas, pc.n, 'Avance del plan'); cuotasTable(d, pc); if (!devuelta) d.countdown(pc); }
+    if (pc) { d.section('Plan de cuotas'); d.progress(pc.pagadas, pc.n, 'Avance del plan'); cuotasTable(d, pc); pagosTable(d, pc); if (!devuelta) d.countdown(pc); }
     const movRows = pagos.map((x) => [x.f, x.doc || '', x.efec != null ? 'Combinado' : (x.met || ''), x.det || '', money(x.imp)]).concat(creditos.map((x) => [x.f, x.doc || '', 'Nota de crédito', x.det || '', money(x.imp)])).concat(reint.map((x) => [x.f, x.doc || '', 'Reintegro', x.det || '', money(x.imp)]));
     if (movRows.length) { d.section('Pagos y créditos registrados'); movRows.sort((a, b) => (parse(a[0]) || 0) - (parse(b[0]) || 0)); d.table([{ label: 'Fecha', w: 24 }, { label: 'Número', w: 36 }, { label: 'Medio', w: 28 }, { label: 'Detalle', w: 54 }, { label: 'Importe', w: 28, align: 'right', bold: true }], movRows); }
     /* Total de la compra al final, detallado: contado, parte de pago, adelanto, financiado, recargo y total. */
@@ -300,7 +308,7 @@ const proxTxt = (q) => { const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const
     d.hero('Saldo total', saldo, venc > 0.005 ? 'Tenés ' + money(venc) + ' vencido. Regularizalo para evitar recargos.' : saldo > 0.005 ? 'Estás al día con tus cuotas.' : 'No tenés deuda pendiente.', venc > 0.005 ? 'Con atraso' : 'Al día', venc > 0.005 ? 'bad' : 'good');
     const compras = (c.movs || []).filter((m) => m.tipo === 'Compra' || m.tipo === 'Saldo anterior');
     d.boxes([{ title: 'Cliente', rows: clientRows(c, phone) }, { title: 'Resumen', rows: [['Compras', String(compras.length)], ['Planes activos', String(planes.filter((x) => x.pc.pendiente > 0.005).length)], ['Vencido', money(venc)], ['Fecha', fecha]] }]);
-    planes.filter((x) => x.pc.pendiente > 0.005).forEach(({ pm, pc }) => { d.section(productOf(pm), pm.doc + ' · resta ' + money(pc.pendiente)); d.progress(pc.pagadas, pc.n, 'Avance'); cuotasTable(d, Object.assign({}, pc, { cuotas: pc.cuotas.filter((q) => !q.done) })); });
+    planes.filter((x) => x.pc.pendiente > 0.005).forEach(({ pm, pc }) => { d.section(productOf(pm), pm.doc + ' · resta ' + money(pc.pendiente)); d.progress(pc.pagadas, pc.n, 'Avance'); cuotasTable(d, Object.assign({}, pc, { cuotas: pc.cuotas.filter((q) => !q.done) })); pagosTable(d, pc); });
     const movs = (c.movs || []).slice(-40);
     if (movs.length) { d.section('Últimos movimientos', movs.length < (c.movs || []).length ? 'últimos ' + movs.length : ''); d.table([{ label: 'Fecha', w: 24 }, { label: 'Tipo', w: 28 }, { label: 'Número', w: 36 }, { label: 'Detalle', w: 54 }, { label: 'Importe', w: 28, align: 'right', bold: true, tone: (r) => (r.neg ? C.red : C.green) }], movs.map((m) => { const r = [m.f, m.tipo, m.doc || '', m.tipo === 'Compra' ? productOf(m) : (m.det || m.met || ''), money(-Number(m.imp))]; r.neg = -Number(m.imp) > 0; return r; })); }
     comisiones(d, db, phone);

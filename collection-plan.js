@@ -123,8 +123,9 @@
     let ahorro = esContado ? Math.round(base - contado) : 0, credito = 0;
     /* Simple: el importe de cada cuota no cambia. Los pagos llenan las cuotas en orden
        y lo que sobra queda a cuenta de la cuota siguiente. */
+    const aplic = [];
     pagos.forEach((p) => {
-      let rest = p.imp;
+      let rest = p.imp; const ap = { pago: p, items: [], aCuenta: 0 }; aplic.push(ap);
       const pd = this._parseDate(p.f) || new Date();
       let primera = true, ultima = null;
       for (let i = 0; i < cuotas.length && rest > TOL; i++) {
@@ -137,10 +138,10 @@
         if (!primera) q.deSobrante = true; /* le llegó lo que sobró de un pago que ya completó otra cuota */
         primera = false;
         const take = Math.min(need, rest);
-        q.paid = Math.round((q.paid + take)*100)/100; rest = Math.round((rest - take)*100)/100;
+        q.paid = Math.round((q.paid + take)*100)/100; rest = Math.round((rest - take)*100)/100; if (take > TOL) ap.items.push({ n: q.n, monto: take, completa: q.paid >= q.req - TOL });
         if (q.paid >= q.req - TOL) { q.done = true; q.pay = p; ultima = q; if (q.sinInt && !esContado) ahorro += (cuotaImp - capImp); }
       }
-      if (rest > TOL) credito += rest;
+      if (rest > TOL) { credito += rest; ap.aCuenta = rest; }
     });
     cuotas.forEach((q) => { if (!q.done && q.req <= TOL) q.done = true; });
     /* Devolución: el plan queda cerrado; lo no pagado se canceló con nota de crédito. */
@@ -159,7 +160,7 @@
       n: n, freq: freq, base: base, contado: Math.round(contado), recPct: recPct, recUnset: recUnset, esContado: esContado,
       cuotaImp: cuotaImp, capImp: capImp, cuotas: cuotas, ahorro: ahorro, credito: credito,
       pendiente: Math.round(pendiente*100)/100, vencidoAhora: Math.round(vencidoAhora*100)/100,
-      pagadas: pagadas, pagadoTotal: pagos.reduce((a, x) => a + x.imp, 0), prox: prox
+      pagadas: pagadas, pagadoTotal: pagos.reduce((a, x) => a + x.imp, 0), prox: prox, aplic: aplic
     };
   }
   /* Cuota que quedaría con resto si se registra un pago de `amount` (0 = estado actual). */

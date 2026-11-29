@@ -100,7 +100,7 @@
       /* Inicio: tablero */
       case 'dash-edit': A.dashEdit(); break;
       case 'dash-move': { const it = b.closest('.item'), sib = Number(d.d) < 0 ? it.previousElementSibling : it.nextElementSibling; if (sib) { if (Number(d.d) < 0) sib.before(it); else sib.after(it); } break; }
-      case 'dash-reset': A.act(async () => { const next = A.clone(A.db); next.panel = { ...(next.panel || {}), widgets: [] }; await A.saveDb(next); A.closeModal(); rerender(); }, 'Inicio restablecido.'); break;
+      case 'dash-reset': A.act(async () => { const next = A.clone(A.db); next.panel = { ...(next.panel || {}), widgets: [], wsize: {}, dashV2: false }; await A.saveDb(next); A.closeModal(); rerender(); }, 'Inicio restablecido.'); break;
       case 'cal-day': ui.calDay = d.d; rerender(); break;
       case 'cal-move': { const [y, m] = ui.calMonth.split('-').map(Number); const dt = new Date(y, m - 1 + Number(d.d), 1); ui.calMonth = M.monthKey(dt); ui.calDay = M.iso(dt.getMonth() === new Date().getMonth() && dt.getFullYear() === new Date().getFullYear() ? new Date() : dt); rerender(); break; }
       case 'task-del': A.act(async () => { const next = A.clone(A.db); next.panel = { ...(next.panel || {}), tareas: ((next.panel || {}).tareas || []).filter((t) => t.id !== d.id) }; await A.saveDb(next); rerender(); }); break;
@@ -173,7 +173,7 @@
     if (t.closest('#planEditForm')) { A.planEditPrev(t.name); return; }
     if (t.id === 'qpQ') { A.qpSearch(t.value); return; }
     if (t.closest('#rateForm')) { A.$('#rateImpact').innerHTML = A.rateImpact(t.value); return; }
-    const sim = t.closest('.sim-form'); if (sim) { const f = sim.elements; sim.querySelector('.sim-out').innerHTML = A.simOut(f.monto.value, f.rate.value, f.meses.value, f.tna.value); }
+    const sim = t.closest('.sim-form'); if (sim) { const f = sim.elements; if (t.name === 'modo') A.ui.simModo = t.value; const open = !!sim.querySelector('.sim-out details[open]'); sim.querySelector('.sim-out').innerHTML = A.simOut(f.monto.value, f.rate.value, f.meses.value, f.tna.value, f.modo ? f.modo.value : null); if (open) { const dd = sim.querySelector('.sim-out details'); if (dd) dd.open = true; } }
   });
   document.addEventListener('change', (e) => {
     const t = e.target;

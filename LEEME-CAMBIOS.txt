@@ -1,32 +1,25 @@
-CAMBIOS PARA SUBIR A GITHUB — todo lo nuevo desde el 09/11 (10 y 11/11)
+CAMBIOS PARA SUBIR A GITHUB — Partes 1, 2, 3 y 4 (29-11-2026)
+Subí todo el contenido de esta carpeta a la raíz del repo y aceptá reemplazar. No hace falta SQL.
 
-Si ya subiste el zip del 09/11: subí el contenido de esta carpeta y aceptá reemplazar.
-Reemplaza a TODOS los zips ICLUBTUC-cambios-2026-11-10 que te mandé.
-
-Archivos (26):
- - canje.html
- - inversores.html
- - admin-dash.js
- - admin-core.js
- - referidos.html
- - iclub-app.css
- - vercel.json
- - Finalizar Compra.dc.html
- - admin-extra.js
- - admin-users.js
- - admin-fin.js
- - admin-events.js
- - iclub-metrics.js
- - admin-views.js
- - Portal Clientes ICLUB.dc.html
- - admin-cobranza.js
- - iclub-docs.js
- - smarttv-cutout.webp
- - gestion.html
- - Inicio ICLUB.dc.html
- - tests/e2e-mejoras.cjs
- - tests/e2e-auditoria.cjs
- - tests/e2e-harness.cjs
- - tests/package.json
- - tests/e2e-recibo-comision.cjs
- - tests/e2e-dash.cjs
+admin-capital.js
+admin-cotizador.js
+admin-espacios.js
+admin-events.js
+admin-extra.js
+admin-fondos.js
+admin-menu.js
+admin-seguimiento.js
+admin-stock.js
+admin-views.js
+collection-plan.js
+gestion.html
+iclub-app.css
+iclub-docs.js
+tests/e2e-cotizador.cjs
+tests/e2e-ficha.cjs
+tests/e2e-flujos.cjs
+tests/e2e-fondos.cjs
+tests/e2e-parte1.cjs
+tests/e2e-parte234.cjs
+tests/e2e-usuarios.cjs
+tests/package.json

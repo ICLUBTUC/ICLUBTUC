@@ -1,197 +1,248 @@
-/* ICLUB · Cotizador (lo uso YO para cotizarle al cliente).
-   Izquierda: panel de carga con costos y ganancia (solo lo veo yo).
-   Derecha: ficha 1080×1920 para captura / WhatsApp, sin costos, recargos ni márgenes.
+/* ICLUB · Cotizador rápido (lo uso YO para cotizarle al cliente por WhatsApp).
+   Izquierda: carga en pocos campos (con costos y ganancia: solo lo veo yo).
+   Derecha: la ficha 1080×1920 que recibe el cliente, sin costos, recargos ni márgenes.
+   Un botón principal: "Enviar al cliente" (en el celu comparte la imagen + el texto; en la compu descarga la imagen y abre su WhatsApp).
    Historial en db.cotizaciones = [{ id, at, f, name, phone, estado, hist:[{at,estado}], hasta, data, resumen }]. */
 (function () {
   'use strict';
   const A = window.ICA, M = window.ICLUBMetrics; const { esc } = A; const ui = A.ui;
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
-  const ars = (n) => '$ ' + Math.round(Number(n) || 0).toLocaleString('es-AR');
-  const arsC = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
+  const ars = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
   const usdT = (n) => 'USD ' + Math.round(Number(n) || 0).toLocaleString('es-AR');
   const ESTADOS = ['Usado premium', 'Usado', 'Nuevo sellado', 'Reacondicionado', 'Exhibición'];
   const GARANTIAS = ['Garantía iCLUB 1 mes', 'Garantía iCLUB 3 meses', 'Garantía iCLUB 6 meses', 'Garantía oficial 1 año', 'AS IS / sin garantía'];
   const EST = { enviada: ['Enviada', 'brand'], respondio: ['Respondió', 'warn'], vendida: ['Vendida', 'good'], perdida: ['Perdida', 'muted'] };
+  /* Recargo por cantidad de cuotas (⚙️ Recargos). Por defecto: 2 cuotas +20%, el resto +95% (el coeficiente 1,95 de siempre). */
+  const DEF_REC = { 2: 20, 3: 95, 4: 95, 5: 95, 6: 95, 7: 95, 8: 95, 9: 95, 10: 95, 11: 95, 12: 95 };
+  const REDONDEOS = [[0, 'Sin redondeo'], [500, 'A $500'], [1000, 'A $1.000'], [5000, 'A $5.000']];
+  A.cotCfg = () => { const c = (A.db && A.db.settings && A.db.settings.cot) || {}; return { rec: Object.assign({}, DEF_REC, c.rec || {}), ofrecer: Array.isArray(c.ofrecer) && c.ofrecer.length ? c.ofrecer.map(Number) : [3, 6, 9, 12], redondeo: c.redondeo != null ? Number(c.redondeo) : 500 }; };
   A.cotRecargo = (costo) => { const c = Number(costo) || 0; return c < 500 ? 50 : c < 800 ? 70 : 90; };
-  const eqVacio = () => ({ inv: '', modelo: '', cap: '', color: '', bat: '', estado: 'Usado premium', gar: 'Garantía iCLUB 1 mes', costo: '', rec: '', recManual: false });
-  const nuevo = () => ({ id: null, name: '', phone: '', rate: A.rate(), coef: 1.95, horas: 48, presu: '', planes: [3, 6, 9, 12], redondeo: true, canje: { on: false, desc: '', val: '', cur: 'ARS' }, entrega: '', eqs: [eqVacio()], reco: 0, creada: new Date().toISOString() });
-  const draft = () => { if (!ui.cot) ui.cot = nuevo(); return ui.cot; };
+  const eqVacio = () => ({ inv: '', modelo: '', cap: '', color: '', bat: '', estado: 'Usado premium', gar: 'Garantía iCLUB 1 mes', costo: '', precio: '', det: false });
+  const nuevo = () => { const c = A.cotCfg(); return { id: null, name: '', phone: '', rate: A.rate(), rec: Object.assign({}, c.rec), horas: 48, presu: '', planes: c.ofrecer.slice(), redondeo: c.redondeo, verContado: true, manual: {}, canje: { desc: '', val: '', cur: 'ARS' }, entrega: '', eqs: [eqVacio()], reco: 0, creada: new Date().toISOString(), opts: false }; };
+  /* Cotizaciones guardadas con la versión anterior: recargo a mano → precio fijo. */
+  const migrar = (q) => { (q.eqs || []).forEach((e) => { if (e.precio == null) e.precio = e.recManual && e.rec !== '' && e.rec != null ? String(r2(A.num(e.costo) + A.num(e.rec))) : ''; }); if (q.canje && q.canje.on === false) q.canje = { desc: '', val: '', cur: q.canje.cur || 'ARS' };
+    /* Versión con coeficiente único: se respeta el mismo recargo para todas las cuotas, así los montos no cambian. */
+    if (!q.rec) { const pc = q.coef != null ? r2((Number(q.coef) - 1) * 100) : null; q.rec = pc != null ? Object.fromEntries(Object.keys(DEF_REC).map((n) => [n, pc])) : Object.assign({}, A.cotCfg().rec); }
+    if (typeof q.redondeo === 'boolean' || q.redondeo == null) q.redondeo = q.redondeo === false ? 0 : 500; if (q.verContado == null) q.verContado = true; if (!q.manual) q.manual = {}; delete q.coef; return q; };
+  const draft = () => { if (!ui.cot) ui.cot = nuevo(); else migrar(ui.cot); return ui.cot; };
   const list = () => A.db.cotizaciones || [];
   const d10 = (x) => String(x || '').replace(/\D/g, '').slice(-10);
 
   /* ---------- Cálculo ---------- */
   A.cotCalc = (q) => {
-    const rate = Number(q.rate) || A.rate(), coef = Number(q.coef) || 1.95, canjeArs = q.canje && q.canje.on ? (q.canje.cur === 'USD' ? A.num(q.canje.val) * rate : A.num(q.canje.val)) : 0, entrega = A.num(q.entrega) || 0, presu = A.num(q.presu) || 0;
+    const rate = Number(q.rate) || A.rate(), recT = q.rec || A.cotCfg().rec, red = Number(q.redondeo) || 0, man = q.manual || {}, cv = A.num(q.canje && q.canje.val), canjeArs = cv > 0 ? (q.canje.cur === 'USD' ? cv * rate : cv) : 0, entrega = A.num(q.entrega) || 0, presu = A.num(q.presu) || 0;
     const planes = (q.planes || []).map(Number).filter((n) => n >= 2 && n <= 12).sort((a, b) => a - b);
-    const eqs = (q.eqs || []).filter((e) => e.modelo || A.num(e.costo) > 0).map((e, i) => {
-      const costo = A.num(e.costo) || 0, rec = e.recManual && e.rec !== '' ? A.num(e.rec) : A.cotRecargo(costo), usd = r2(costo + rec), contado = Math.round(usd * rate), saldo = Math.max(0, contado - canjeArs - entrega);
-      const total = saldo * coef, cuotas = planes.map((n) => { let c = total / n; if (q.redondeo) c = Math.ceil(c / 500) * 500; return { n, cuota: c, total: c * n }; });
+    const eqs = (q.eqs || []).map((e, idx) => Object.assign({}, e, { idx })).filter((e) => String(e.modelo || '').trim() || A.num(e.costo) > 0).map((e) => {
+      const costo = A.num(e.costo) || 0, auto = r2(costo + A.cotRecargo(costo)), usd = String(e.precio || '').trim() !== '' ? r2(A.num(e.precio)) : auto, rec = r2(usd - costo), contado = Math.round(usd * rate), saldo = Math.max(0, contado - canjeArs - entrega);
+      const cuotas = saldo > 0 ? planes.map((n) => { const pct = Number(recT[n]) || 0, m = A.num(man[e.idx + '-' + n]); let c = saldo * (1 + pct / 100) / n; if (red) c = Math.ceil(c / red) * red; else c = Math.round(c); if (m > 0) c = m; return { n, pct, cuota: c, total: c * n, man: m > 0 }; }) : [];
       let cerca = null; if (presu > 0 && cuotas.length) cerca = cuotas.reduce((b, x) => Math.abs(x.cuota - presu) < Math.abs(b.cuota - presu) ? x : b).n;
       const principal = cerca || (cuotas.find((x) => x.n === 6) || cuotas[Math.floor((cuotas.length - 1) / 2)] || {}).n || null;
-      const costoArs = Math.round(costo * rate), finTotal = cuotas.length ? cuotas.find((x) => x.n === principal).total : 0;
-      return Object.assign({}, e, { idx: q.eqs.indexOf(e), costo, rec, usd, contado, saldo, cuotas, cerca, principal, costoArs, ganContado: contado - costoArs, ganFin: finTotal ? Math.round(finTotal + canjeArs + entrega - costoArs) : 0, reco: q.eqs.indexOf(e) === Number(q.reco) });
+      const costoArs = Math.round(costo * rate), pl = cuotas.find((x) => x.n === principal);
+      return Object.assign(e, { costo, auto, rec, usd, contado, saldo, cuotas, cerca, principal, costoArs, ganContado: contado - costoArs, ganFin: pl ? Math.round(pl.total + canjeArs + entrega - costoArs) : 0, reco: e.idx === Number(q.reco) });
     });
-    return { rate, coef, canjeArs, entrega, presu, planes, eqs };
+    return { rate, rec: recT, canjeArs, entrega, presu, planes, eqs };
   };
   const hastaDe = (q) => new Date(new Date(q.creada || Date.now()).getTime() + (Number(q.horas) || 48) * 36e5);
-  const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-  const fHasta = (d) => DIAS[d.getDay()] + ' ' + d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) + ' h';
-  const nombreEq = (e) => [e.modelo, e.cap].filter(Boolean).join(' ');
-  const detalleEq = (e) => [e.color, e.bat !== '' && e.bat != null && String(e.bat).trim() ? '🔋 ' + String(e.bat).replace('%', '') + '%' : '', e.estado].filter(Boolean).join(' · ');
+  const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  const fHasta = (d) => DIAS[d.getDay()] + ' ' + d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' a las ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) + ' h';
+  const nombreEq = (e) => [String(e.modelo || '').trim(), String(e.cap || '').trim()].filter(Boolean).join(' ');
+  const batTxt = (e) => String(e.bat == null ? '' : e.bat).replace('%', '').trim();
   const biz = () => Object.assign({ wa: '', ig: '' }, (A.db.settings && A.db.settings.biz) || {});
+  const asis = (e) => /AS IS/i.test(e.gar || '');
 
   /* ---------- Texto para WhatsApp (sin costos) ---------- */
   A.cotTexto = (q) => {
-    const k = A.cotCalc(q), b = biz(), L = ['*Cotización iCLUB* ♻️ Usados Testeados', 'Para: *' + (q.name || 'vos') + '* · ' + new Date(q.creada || Date.now()).toLocaleDateString('es-AR'), ''];
-    if (k.canjeArs > 0) L.push('🔁 Tomamos tu *' + (q.canje.desc || 'equipo') + '* en *' + arsC(k.canjeArs) + '*');
-    if (k.entrega > 0) L.push('💵 Con tu entrega de *' + arsC(k.entrega) + '*');
+    const k = A.cotCalc(q), b = biz(), nom = A.first(q.name || ''), L = ['Hola' + (nom ? ' ' + nom : '') + '! 👋 Te paso la cotización de *iCLUB* ♻️', ''];
+    if (k.canjeArs > 0) L.push('🔁 Tomamos tu *' + (q.canje.desc || 'equipo') + '* en *' + ars(k.canjeArs) + '*');
+    if (k.entrega > 0) L.push('💵 Con tu entrega de *' + ars(k.entrega) + '*');
     if (k.canjeArs > 0 || k.entrega > 0) L.push('');
     k.eqs.forEach((e) => {
-      L.push((e.reco ? '⭐ ' : '📱 ') + '*' + nombreEq(e) + '*' + (e.reco ? ' (Recomendado)' : ''));
-      const det = detalleEq(e); if (det) L.push(det + (e.gar ? ' · ' + e.gar : ''));
-      L.push('💵 Contado: *' + usdT(e.usd) + '* (' + arsC(e.contado) + ')');
-      if (k.canjeArs > 0 || k.entrega > 0) L.push('➡️ Te queda un saldo de *' + arsC(e.saldo) + '*');
-      if (e.cuotas.length) L.push('📅 ' + e.cuotas.map((c) => (c.n === e.principal ? '*' + c.n + ' × ' + arsC(c.cuota) + '*' : c.n + ' × ' + arsC(c.cuota))).join(' · '));
+      L.push((e.reco ? '⭐ ' : '📱 ') + '*' + nombreEq(e) + '*' + (e.reco ? ' · _recomendado_' : ''));
+      const det = [batTxt(e) ? '🔋 ' + batTxt(e) + '%' : '', e.estado, e.gar].filter(Boolean).join(' · '); if (det) L.push(det);
+      if (q.verContado !== false || !e.cuotas.length) L.push('💵 Contado: *' + usdT(e.usd) + '* (' + ars(e.contado) + ')');
+      if ((k.canjeArs > 0 || k.entrega > 0) && e.saldo > 0) L.push('➡️ Saldo: *' + ars(e.saldo) + '*');
+      if (e.cuotas.length) L.push('💳 ' + e.cuotas.map((c) => (c.n === e.principal ? '*' + c.n + ' × ' + ars(c.cuota) + '*' : c.n + ' × ' + ars(c.cuota))).join('  ·  '));
       L.push('');
     });
     if (k.eqs.some((e) => e.cuotas.length)) L.push('Si te queda más cómodo, también te lo financiamos 🙌');
-    L.push('✅ Testeado' + (k.eqs.some((e) => !/AS IS/i.test(e.gar || '')) ? ' · Garantía iCLUB' : ''));
-    L.push('⏳ Válido hasta ' + fHasta(hastaDe(q)));
-    if (b.wa || b.ig) L.push('', [b.wa ? '📲 ' + b.wa : '', b.ig ? '📸 ' + b.ig : ''].filter(Boolean).join(' · '));
+    L.push('✅ Testeado' + (k.eqs.some((e) => !asis(e)) ? ' · 🛡️ Garantía iCLUB' : ''));
+    L.push('⏳ Válido hasta el ' + fHasta(hastaDe(q)));
+    if (b.wa || b.ig) L.push('', [b.ig ? '📸 ' + b.ig : '', b.wa ? '📲 ' + b.wa : ''].filter(Boolean).join('  ·  '));
     return L.join('\n');
   };
 
   /* ---------- Ficha 1080×1920 (canvas) ---------- */
-  const FONT = "'Inter','Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'";
-  const rr = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
-  const fit = (g, txt, max, size, weight) => { let s = size; do { g.font = (weight || 400) + ' ' + s + 'px ' + FONT; if (g.measureText(txt).width <= max) break; s -= 2; } while (s > 16); return s; };
-  const write = (g, txt, x, y, size, color, weight, align, max) => { if (max) fit(g, txt, max, size, weight); else g.font = (weight || 400) + ' ' + size + 'px ' + FONT; g.fillStyle = color; g.textAlign = align || 'left'; g.textBaseline = 'alphabetic'; g.fillText(txt, x, y); };
+  const FONT = "-apple-system,'SF Pro Display','Helvetica Neue','Segoe UI','Inter',system-ui,Roboto,Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'";
+  const rr = (g, x, y, w, h, r) => { r = Math.min(r, h / 2, w / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  const setF = (g, size, weight) => { g.font = (weight || 400) + ' ' + Math.round(size) + 'px ' + FONT; };
+  const fitSize = (g, txt, max, size, weight) => { let s = size; setF(g, s, weight); while (s > 14 && g.measureText(txt).width > max) { s -= 2; setF(g, s, weight); } return s; };
+  const T = (g, txt, x, y, size, color, weight, align, max) => { const s = max ? fitSize(g, txt, max, size, weight) : size; setF(g, s, weight); g.fillStyle = color; g.textAlign = align || 'left'; g.textBaseline = 'alphabetic'; g.fillText(txt, x, y); return g.measureText(txt).width; };
+  const pill = (g, txt, x, y, size, fg, bg, bd, wt) => { setF(g, size, wt || 600); const w = g.measureText(txt).width + size * 1.3, h = size * 1.9; g.fillStyle = bg; rr(g, x, y, w, h, h / 2); g.fill(); if (bd) { g.strokeStyle = bd; g.lineWidth = 2; g.stroke(); } g.fillStyle = fg; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(txt, x + size * 0.65, y + h / 2 + 1); g.textBaseline = 'alphabetic'; return w; };
+  const pills = (g, items, x, y, size, maxW, gap, wt) => { let cx = x, cy = y; const h = size * 1.9; items.forEach((it) => { setF(g, size, wt || 600); const w = g.measureText(it[0]).width + size * 1.3; if (cx + w > x + maxW && cx > x) { cx = x; cy += h + gap; } pill(g, it[0], cx, cy, size, it[1], it[2], it[3], wt); cx += w + gap; }); return cy + h - y; };
+  const pillsAlto = (g, items, size, maxW, gap, wt) => { if (!items.length) return 0; let cx = 0, rows = 1; items.forEach((it) => { setF(g, size, wt || 600); const w = g.measureText(it[0]).width + size * 1.3; if (cx + w > maxW && cx > 0) { cx = 0; rows++; } cx += w + gap; }); return rows * size * 1.9 + (rows - 1) * gap; };
+  const logo = (g, x, y, s) => { g.fillStyle = '#0a84ff'; rr(g, x, y, s, s, s * 0.26); g.fill(); g.fillStyle = '#fff'; rr(g, x + s * 0.42, y + s * 0.25, s * 0.16, s * 0.5, s * 0.06); g.fill(); setF(g, s * 0.74, 600); g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#1d1d1f'; g.fillText('i', x + s * 1.25, y + s * 0.54); const iw = g.measureText('i').width; g.fillStyle = '#1d1d1f'; g.fillText('CLUB', x + s * 1.25 + iw + 2, y + s * 0.54); const w = g.measureText('CLUB').width; g.textBaseline = 'alphabetic'; return s * 1.25 + iw + 2 + w; };
   A.cotDibujar = (cv, q) => {
-    const W = 1080, H = 1920, g = cv.getContext('2d'); cv.width = W; cv.height = H; const k = A.cotCalc(q), b = biz(), P = 72;
-    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#070a12'); bg.addColorStop(0.55, '#0b1220'); bg.addColorStop(1, '#05070c'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-    const glow = g.createRadialGradient(W - 120, 120, 20, W - 120, 120, 620); glow.addColorStop(0, 'rgba(10,132,255,.35)'); glow.addColorStop(1, 'rgba(10,132,255,0)'); g.fillStyle = glow; g.fillRect(0, 0, W, H);
-    const glow2 = g.createRadialGradient(80, H - 200, 10, 80, H - 200, 520); glow2.addColorStop(0, 'rgba(34,197,94,.16)'); glow2.addColorStop(1, 'rgba(34,197,94,0)'); g.fillStyle = glow2; g.fillRect(0, 0, W, H);
-    let y = 150; write(g, 'iCLUB', P, y, 96, '#ffffff', 800); g.font = '800 96px ' + FONT; const lw = g.measureText('iCLUB').width; write(g, '♻️ Usados Testeados', P + lw + 26, y - 8, 36, '#9fb3c8', 600);
-    g.fillStyle = '#0a84ff'; rr(g, P, y + 26, 120, 8, 4); g.fill();
-    y += 120; write(g, 'Cotización para', P, y, 34, '#8b9bb0', 500); y += 74; write(g, q.name || 'vos', P, y, 72, '#ffffff', 800, 'left', W - 2 * P); y += 50; write(g, new Date(q.creada || Date.now()).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }), P, y, 32, '#8b9bb0', 500);
-    y += 46;
-    if (k.canjeArs > 0 || k.entrega > 0) { const t = [k.canjeArs > 0 ? '🔁 Tomamos tu ' + (q.canje.desc || 'equipo') + ' en ' + arsC(k.canjeArs) : '', k.entrega > 0 ? '💵 Entrega ' + arsC(k.entrega) : ''].filter(Boolean).join('   ·   '); g.fillStyle = 'rgba(34,197,94,.12)'; rr(g, P, y, W - 2 * P, 84, 24); g.fill(); g.strokeStyle = 'rgba(34,197,94,.45)'; g.lineWidth = 2; g.stroke(); write(g, t, W / 2, y + 55, 34, '#86efac', 700, 'center', W - 2 * P - 40); y += 112; }
-    const foot = 360, n = Math.max(1, k.eqs.length), gap = 24, avail = H - foot - y - gap * (n - 1), hayCanje = k.canjeArs > 0 || k.entrega > 0;
-    /* Alto que necesita cada tarjeta a escala 1; después se achica todo junto para que entren. */
-    const alto = (e) => 88 + 56 + (detalleEq(e) ? 46 : 0) + (e.gar ? 86 : 10) + 30 + (hayCanje ? 76 : 0) + (e.cuotas.length ? 34 + 84 + (e.cuotas.length > 1 ? 52 : 0) : 0) + 44;
-    const need = k.eqs.reduce((a, e) => a + alto(e), 0), sc = Math.min(n === 1 ? 1.12 : 1, need > 0 ? avail / need : 1);
-    if (!k.eqs.length) { write(g, 'Cargá un equipo para ver la ficha', W / 2, y + 200, 38, '#64748b', 600, 'center'); }
-    const Z = (v) => Math.round(v * sc);
+    /* Ficha blanca, limpia, estilo Apple: tipografía fina, grises suaves y un solo color de acento. */
+    const W = 1080, H = 1920, P = 64, g = cv.getContext('2d'); cv.width = W; cv.height = H; const k = A.cotCalc(q), b = biz(), hayCanje = k.canjeArs > 0 || k.entrega > 0, verCont = q.verContado !== false;
+    const INK = '#1d1d1f', GR = '#6e6e73', SOFT = '#f5f5f7', LINE = '#d2d2d7', ACC = '#0071e3';
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+    /* Cabecera */
+    logo(g, P, 64, 76); const tag = 'Usados testeados'; setF(g, 26, 500); const tw = g.measureText(tag).width + 26 * 1.3; pill(g, tag, W - P - tw, 78, 26, INK, SOFT, null, 500);
+    let y = 262; const nom = A.first(q.name || ''); T(g, 'Hola' + (nom ? ' ' + nom : ''), P, y, 80, INK, 600, 'left', W - 2 * P); y += 58; T(g, 'Tu cotización · ' + new Date(q.creada || Date.now()).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' }), P, y, 34, GR, 300, 'left', W - 2 * P); y += 50;
+    if (hayCanje) { const t = [k.canjeArs > 0 ? 'Tomamos tu ' + (q.canje.desc || 'equipo') + ' en ' + ars(k.canjeArs) : '', k.entrega > 0 ? 'Entregás ' + ars(k.entrega) : ''].filter(Boolean).join('  ·  '); g.fillStyle = SOFT; rr(g, P, y, W - 2 * P, 92, 30); g.fill(); T(g, t, W / 2, y + 58, 34, '#248a3d', 500, 'center', W - 2 * P - 48); y += 118; }
+    const foot = 300, n = k.eqs.length, gap = 26, iw0 = W - 2 * P - 88;
+    const chips = (e) => [batTxt(e) ? ['Batería ' + batTxt(e) + '%', INK, '#fff', LINE] : null, e.estado ? [e.estado, INK, '#fff', LINE] : null, e.gar ? [e.gar.replace('Garantía iCLUB', 'Garantía'), asis(e) ? '#c9302c' : INK, '#fff', asis(e) ? '#f3b4b2' : LINE] : null].filter(Boolean);
+    const mainDe = (e) => e.cuotas.find((c) => c.n === e.principal);
+    const otrosDe = (e) => e.cuotas.filter((c) => c.n !== e.principal).map((c) => [c.n + ' × ' + ars(c.cuota), INK, '#fff', LINE]);
+    const alto = (e, s) => { let h = 98 * s + 30 * s + pillsAlto(g, chips(e), 28 * s, iw0, 10 * s, 500) + 40 * s + 150 * s; if (hayCanje && e.saldo > 0) h += 46 * s; if (e.cuotas.length) { const o = otrosDe(e); if (o.length) h += 34 * s + 22 * s + pillsAlto(g, o, 30 * s, iw0, 12 * s, 400); } return h + 44 * s; };
+    const avail = H - foot - y - gap * Math.max(0, n - 1); let s = n === 1 ? 1.15 : 1; for (let i = 0; i < 30; i++) { const need = k.eqs.reduce((a, e) => a + alto(e, s), 0); if (need <= avail || s < 0.55) break; s -= 0.03; }
+    if (!n) T(g, 'Cargá un equipo y acá ves la ficha', W / 2, y + 240, 40, '#a1a1a6', 300, 'center');
+    const sobra = n ? Math.max(0, avail - k.eqs.reduce((a, e) => a + alto(e, s), 0)) : 0; y += Math.min(sobra / 2, 110);
     k.eqs.forEach((e) => {
-      const x = P, w = W - 2 * P, ch = Z(alto(e)); g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 40; g.fillStyle = e.reco ? 'rgba(255,214,102,.08)' : 'rgba(255,255,255,.05)'; rr(g, x, y, w, ch, Z(36)); g.fill(); g.restore();
-      g.lineWidth = e.reco ? 4 : 2; if (e.reco) { const gr = g.createLinearGradient(x, y, x + w, y + ch); gr.addColorStop(0, '#fcd34d'); gr.addColorStop(1, '#f59e0b'); g.strokeStyle = gr; } else g.strokeStyle = 'rgba(255,255,255,.12)'; rr(g, x, y, w, ch, Z(36)); g.stroke();
-      let yy = y + Z(88); const ix = x + 44, iw = w - 88;
-      if (e.reco) { g.fillStyle = '#fbbf24'; const bw = Z(300), bh = Z(56); rr(g, x + w - bw - 36, y + Z(30), bw, bh, bh / 2); g.fill(); write(g, '⭐ RECOMENDADO', x + w - bw / 2 - 36, y + Z(30) + bh * 0.68, Z(26), '#1f1300', 800, 'center'); }
-      write(g, nombreEq(e) || 'Equipo', ix, yy, Z(58), '#ffffff', 800, 'left', e.reco ? iw - Z(330) : iw); yy += Z(56);
-      const det = detalleEq(e); if (det) { write(g, det, ix, yy, Z(32), '#a9b8cc', 500, 'left', iw); yy += Z(46); }
-      if (e.gar) { write(g, (/AS IS/i.test(e.gar) ? '⚠️ ' : '🛡️ ') + e.gar, ix, yy, Z(30), /AS IS/i.test(e.gar) ? '#fca5a5' : '#93c5fd', 600, 'left', iw); yy += Z(86); } else yy += Z(10);
-      write(g, usdT(e.usd), ix, yy, Z(80), '#ffffff', 800); g.font = '800 ' + Z(80) + 'px ' + FONT; const uw = g.measureText(usdT(e.usd)).width; write(g, arsC(e.contado) + ' de contado', ix + uw + 24, yy, Z(34), '#a9b8cc', 600, 'left', iw - uw - 24); yy += Z(30);
-      if (hayCanje) { yy += Z(40); write(g, 'Te queda un saldo de ' + arsC(e.saldo), ix, yy, Z(36), '#86efac', 700, 'left', iw); yy += Z(36); }
-      if (e.cuotas.length) {
-        const main = e.cuotas.find((c) => c.n === e.principal) || e.cuotas[0]; yy += Z(34) - (hayCanje ? Z(36) : 0) + (hayCanje ? Z(20) : 0); g.strokeStyle = 'rgba(255,255,255,.1)'; g.lineWidth = 2; g.beginPath(); g.moveTo(ix, yy); g.lineTo(ix + iw, yy); g.stroke(); yy += Z(84);
-        write(g, main.n + ' × ' + arsC(main.cuota), ix, yy, Z(82), '#4ade80', 800, 'left', iw); yy += Z(52);
-        const otros = e.cuotas.filter((c) => c !== main).map((c) => c.n + ' × ' + arsC(c.cuota)).join('   ·   '); if (otros) write(g, otros, ix, yy, Z(30), '#a9b8cc', 600, 'left', iw);
-      }
+      const x = P, w = W - 2 * P, ch = alto(e, s), ix = x + 44, iw = w - 88;
+      g.fillStyle = SOFT; rr(g, x, y, w, ch, 44 * s); g.fill(); if (e.reco) { g.lineWidth = 4; g.strokeStyle = ACC; rr(g, x, y, w, ch, 44 * s); g.stroke(); }
+      let yy = y + 98 * s;
+      if (e.reco) { setF(g, 24 * s, 600); const bt = 'Recomendado', bw = g.measureText(bt).width + 44 * s, bh = 50 * s; g.fillStyle = ACC; rr(g, x + w - bw - 32 * s, y + 32 * s, bw, bh, bh / 2); g.fill(); T(g, bt, x + w - bw / 2 - 32 * s, y + 32 * s + bh * 0.66, 24 * s, '#fff', 600, 'center'); }
+      T(g, nombreEq(e) || 'Equipo', ix, yy, 60 * s, INK, 600, 'left', e.reco ? iw - 300 * s : iw); yy += 30 * s;
+      yy += pillsAlto(g, chips(e), 28 * s, iw, 10 * s, 500) ? pills(g, chips(e), ix, yy, 28 * s, iw, 10 * s, 500) : 0; yy += 40 * s;
+      const main = mainDe(e), two = main && verCont, half = two ? iw / 2 - 12 : iw;
+      if (verCont || !main) { T(g, 'Contado', ix, yy + 26 * s, 26 * s, GR, 500); T(g, usdT(e.usd), ix, yy + 96 * s, 76 * s, INK, 300, 'left', half); T(g, ars(e.contado), ix, yy + 138 * s, 32 * s, GR, 400, 'left', half); }
+      if (main) { const rx = two ? ix + iw / 2 + 12 : ix, rw = two ? half - 16 : iw; if (two) { g.strokeStyle = LINE; g.lineWidth = 2; g.beginPath(); g.moveTo(rx - 12, yy + 8 * s); g.lineTo(rx - 12, yy + 140 * s); g.stroke(); }
+        const lx = two ? rx + 16 : rx; T(g, (two ? 'O en ' : 'En ') + main.n + ' cuotas de', lx, yy + 26 * s, 26 * s, GR, 500, 'left', rw); T(g, ars(main.cuota), lx, yy + 96 * s, 76 * s, ACC, 300, 'left', rw); T(g, e.cerca ? 'La que mejor te queda' : 'Fijas, en pesos', lx, yy + 138 * s, 30 * s, GR, 400, 'left', rw); }
+      yy += 150 * s;
+      if (hayCanje && e.saldo > 0) { T(g, 'Con tu ' + (k.canjeArs > 0 ? (q.canje.desc || 'equipo') : 'entrega') + ' te queda un saldo de ' + ars(e.saldo), ix, yy + 30 * s, 30 * s, '#248a3d', 400, 'left', iw); yy += 46 * s; }
+      const o = otrosDe(e); if (o.length) { yy += 34 * s; T(g, 'Otras opciones', ix, yy, 24 * s, GR, 500); yy += 22 * s; pills(g, o, ix, yy, 30 * s, iw, 12 * s, 400); }
       y += ch + gap;
     });
-    let fy = H - foot + 40; if (k.eqs.some((e) => e.cuotas.length)) { write(g, 'Si te queda más cómodo, también te lo financiamos 🙌', W / 2, fy, 36, '#e2e8f0', 600, 'center', W - 2 * P); fy += 66; }
-    const gar = k.eqs.some((e) => !/AS IS/i.test(e.gar || '')); write(g, 'Testeado ✅' + (gar ? '  ·  Garantía iCLUB' : ''), W / 2, fy, 34, '#ffffff', 700, 'center', W - 2 * P); fy += 54;
-    write(g, 'Válido hasta ' + fHasta(hastaDe(q)), W / 2, fy, 30, '#fbbf24', 700, 'center', W - 2 * P); fy += 50;
-    g.strokeStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.moveTo(P, fy); g.lineTo(W - P, fy); g.stroke(); fy += 64;
-    const contacto = [b.wa ? '📲 ' + b.wa : '', b.ig ? '📸 ' + b.ig : ''].filter(Boolean).join('     '); write(g, contacto || 'iCLUB · San Miguel de Tucumán', W / 2, fy, 34, '#cbd5e1', 600, 'center', W - 2 * P);
+    /* Pie */
+    let fy = H - foot + 46; if (k.eqs.some((e) => e.cuotas.length)) { T(g, 'Si te queda más cómodo, también te lo financiamos.', W / 2, fy, 32, INK, 300, 'center', W - 2 * P); fy += 30; }
+    const badges = [['✓ Testeado', INK, '#fff', LINE]].concat(k.eqs.some((e) => !asis(e)) ? [['Garantía iCLUB', INK, '#fff', LINE]] : []).concat([['Válido hasta el ' + fHasta(hastaDe(q)), INK, '#fff', LINE]]);
+    const anchoB = () => { setF(g, 26, 500); return badges.reduce((a, it) => a + g.measureText(it[0]).width + 26 * 1.3 + 12, -12); };
+    if (anchoB() > W - 2 * P) badges[badges.length - 1][0] = 'Hasta ' + fHasta(hastaDe(q)).replace(/^\S+ /, '').replace(' a las', '');
+    pills(g, badges, Math.max(P, (W - anchoB()) / 2), fy + 18, 26, W - 2 * P, 12, 500); fy += 18 + 50 + 46;
+    g.strokeStyle = LINE; g.lineWidth = 2; g.beginPath(); g.moveTo(P, fy); g.lineTo(W - P, fy); g.stroke(); fy += 66;
+    const contacto = [b.wa ? 'WhatsApp ' + b.wa : '', b.ig ? 'Instagram ' + b.ig : ''].filter(Boolean).join('     ·     '); T(g, contacto || 'iCLUB · Tucumán', W / 2, fy, 32, INK, 500, 'center', W - 2 * P);
     return cv;
   };
 
   /* ---------- Pantalla ---------- */
+  const stock = () => (A.db.inventory || []).filter((x) => Number(x.stock) > 0 && !x.personal);
+  const stockLbl = (x) => x.name + (x.spec ? ' · ' + x.spec : '') + ' · ' + (x.moneda === 'ARS' ? ars(x.costo) : 'USD ' + x.costo);
+  const verCostos = () => !A.can || A.can('finanzas');
   const inp = (path, val, attrs) => '<input data-cot="' + path + '" value="' + esc(val == null ? '' : val) + '"' + (attrs || '') + '>';
   const sel = (path, opts, val) => '<select data-cot="' + path + '">' + opts.map((o) => '<option' + (o === val ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select>';
-  const stock = () => (A.db.inventory || []).filter((x) => Number(x.stock) > 0);
-  const eqForm = (e, i, q, k) => { const c = k.eqs.find((x) => x.idx === i);
-    return '<div class="cot-eq' + (Number(q.reco) === i ? ' reco' : '') + '"><div class="cot-eq-h"><b>Equipo ' + (i + 1) + '</b><label class="check"><input type="radio" name="cotReco" data-act="cot-reco" data-i="' + i + '"' + (Number(q.reco) === i ? ' checked' : '') + '> ⭐ Recomendado</label><div class="spacer"></div>' + (q.eqs.length > 1 ? '<button type="button" class="btn-sm btn-2" data-act="cot-quitar" data-i="' + i + '">Quitar</button>' : '') + '</div>' +
-      '<label class="f">Del stock (opcional)<select data-act="cot-stock" data-i="' + i + '"><option value="">— Escribir a mano —</option>' + stock().map((x) => '<option value="' + esc(x.id) + '"' + (e.inv === x.id ? ' selected' : '') + '>' + esc(x.name + (x.spec ? ' · ' + x.spec : '')) + '</option>').join('') + '</select></label>' +
-      '<div class="grid g3"><label class="f">Modelo' + inp('eqs.' + i + '.modelo', e.modelo, ' placeholder="iPhone 13 Pro"') + '</label><label class="f">Capacidad' + inp('eqs.' + i + '.cap', e.cap, ' placeholder="128 GB"') + '</label><label class="f">Color' + inp('eqs.' + i + '.color', e.color, ' placeholder="Grafito"') + '</label></div>' +
-      '<div class="grid g3"><label class="f">Batería %' + inp('eqs.' + i + '.bat', e.bat, ' inputmode="numeric" placeholder="88"') + '</label><label class="f">Estado' + sel('eqs.' + i + '.estado', ESTADOS, e.estado) + '</label><label class="f">Garantía' + sel('eqs.' + i + '.gar', GARANTIAS, e.gar) + '</label></div>' +
-      '<div class="grid g3"><label class="f">Mi costo (USD)' + inp('eqs.' + i + '.costo', e.costo, ' inputmode="decimal"') + '</label><label class="f">Recargo (USD) <small class="muted">' + (e.recManual ? 'a mano · <a href="#" data-act="cot-rec-auto" data-i="' + i + '">auto</a>' : 'automático') + '</small>' + inp('eqs.' + i + '.rec', e.recManual ? e.rec : (A.num(e.costo) > 0 ? A.cotRecargo(e.costo) : ''), ' inputmode="decimal"') + '</label><div class="cot-precio"><span>Precio contado</span><b>' + (c ? usdT(c.usd) : '—') + '</b><small>' + (c ? ars(c.contado) : '') + '</small></div></div>' +
-      (c && (!A.can || A.can('finanzas')) ? '<div class="cot-gan"><span>Mi costo <b>' + ars(c.costoArs) + '</b></span><span>Gano de contado <b class="good">' + ars(c.ganContado) + '</b></span>' + (c.cuotas.length ? '<span>Gano en ' + c.principal + ' cuotas <b class="good">' + ars(c.ganFin) + '</b></span>' : '') + '</div>' +
-        (c.cuotas.length ? '<div class="cot-planes">' + c.cuotas.map((x) => '<span class="' + (x.n === c.cerca ? 'cerca' : '') + (x.n === c.principal ? ' main' : '') + '">' + x.n + ' × ' + ars(x.cuota) + (x.n === c.cerca ? ' <i>≈ presupuesto</i>' : '') + '</span>').join('') + '</div>' : '') : '') + (c && A.can && !A.can('finanzas') && c.cuotas.length ? '<div class="cot-planes">' + c.cuotas.map((x) => '<span class="' + (x.n === c.cerca ? 'cerca' : '') + '">' + x.n + ' × ' + ars(x.cuota) + '</span>').join('') + '</div>' : '') + '</div>'; };
-  const panelHtml = () => { const q = draft(), k = A.cotCalc(q);
-    return '<div class="card cot-panel"><div class="card-head"><h2>Cargar cotización</h2><div class="spacer"></div>' + (q.id ? A.chip('Editando una guardada', 'warn') + ' ' : '') + '<button type="button" class="btn-sm btn-2" data-act="cot-nueva">Nueva</button></div>' +
-      '<h3 class="ah-h">Cliente</h3><div class="grid g2"><label class="f">Nombre' + inp('name', q.name, ' list="cotClients" autocomplete="off" placeholder="Ej: Juan"') + '</label><label class="f">Teléfono' + inp('phone', q.phone, ' inputmode="tel" placeholder="381…"') + '</label></div><datalist id="cotClients">' + Object.entries(A.db.clients || {}).slice(0, 500).map(([ph, c]) => '<option value="' + esc(c.name || '') + '" data-ph="' + esc(ph) + '">').join('') + '</datalist>' +
-      '<h3 class="ah-h">Equipos (hasta 3)</h3>' + q.eqs.map((e, i) => eqForm(e, i, q, k)).join('') + (q.eqs.length < 3 ? '<button type="button" class="btn-2 btn-sm" data-act="cot-agregar">+ Agregar otro equipo para comparar</button>' : '') +
-      '<h3 class="ah-h">Dólar y pago</h3><div class="grid g3"><label class="f">Dólar del día' + inp('rate', q.rate, ' inputmode="decimal"') + '</label><label class="f">Entrega en efectivo ($)' + inp('entrega', q.entrega, ' inputmode="decimal" placeholder="0"') + '</label><label class="f">Válida por (horas)' + inp('horas', q.horas, ' inputmode="numeric"') + '</label></div>' +
-      '<label class="check"><input type="checkbox" data-cot="canje.on"' + (q.canje.on ? ' checked' : '') + '> Recibo un equipo en canje</label>' + (q.canje.on ? '<div class="grid g3"><label class="f">Qué entrega' + inp('canje.desc', q.canje.desc, ' placeholder="PS4 / iPhone 13"') + '</label><label class="f">Valor de toma' + inp('canje.val', q.canje.val, ' inputmode="decimal"') + '</label><label class="f">Moneda' + sel('canje.cur', ['ARS', 'USD'], q.canje.cur) + '</label></div>' : '') +
-      '<h3 class="ah-h">Cuotas</h3><div class="cot-n">' + [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => '<label class="' + (q.planes.includes(n) ? 'on' : '') + '"><input type="checkbox" data-act="cot-plan" data-n="' + n + '"' + (q.planes.includes(n) ? ' checked' : '') + '>' + n + '</label>').join('') + '</div>' +
-      '<div class="grid g3"><label class="f">Coeficiente (saldo ×)' + inp('coef', q.coef, ' inputmode="decimal"') + '</label><label class="f">Presupuesto mensual del cliente ($)' + inp('presu', q.presu, ' inputmode="decimal" placeholder="Ej: 200000"') + '</label><label class="check" style="align-self:end"><input type="checkbox" data-cot="redondeo"' + (q.redondeo ? ' checked' : '') + '> Redondear cuotas a $500</label></div>' +
-      '<p class="small muted">Total financiado = saldo × ' + esc(q.coef) + ', dividido en las cuotas. Saldo = contado − canje − entrega.</p></div>'; };
-  const histHtml = () => { const all = list().slice().sort((a, b) => String(b.at).localeCompare(String(a.at))), qf = String(ui.cotQ || '').toLowerCase(), ef = ui.cotEst || '';
+  const eqRow = (e, i, q) => '<div class="cq-eq' + (Number(q.reco) === i ? ' reco' : '') + '" data-i="' + i + '"><div class="cq-eq-main">' +
+    '<button type="button" class="cq-star' + (Number(q.reco) === i ? ' on' : '') + '" data-act="cot-reco" data-i="' + i + '" title="Marcar como recomendado">★</button>' +
+    '<label class="f cq-modelo">Equipo ' + (i + 1) + inp('eqs.' + i + '.modelo', e.modelo, ' list="cotStock" placeholder="Escribí o elegí del stock" autocomplete="off"') + '</label>' +
+    (verCostos() ? '<label class="f cq-num">Costo USD' + inp('eqs.' + i + '.costo', e.costo, ' inputmode="decimal" placeholder="0"') + '</label>' : '') +
+    '<label class="f cq-num">Precio USD' + inp('eqs.' + i + '.precio', e.precio, ' inputmode="decimal" placeholder="auto"') + '</label>' +
+    '<button type="button" class="cq-more' + (e.det ? ' on' : '') + '" data-act="cot-det" data-i="' + i + '" title="Capacidad, batería, estado y garantía">' + (e.det ? 'Listo' : 'Detalles') + '</button>' + (q.eqs.length > 1 ? '<button type="button" class="cq-x" data-act="cot-quitar" data-i="' + i + '" title="Quitar">✕</button>' : '') + '</div>' +
+    (e.det ? '<div class="cq-det"><label class="f">Capacidad' + inp('eqs.' + i + '.cap', e.cap, ' placeholder="128 GB"') + '</label><label class="f">Batería %' + inp('eqs.' + i + '.bat', e.bat, ' inputmode="numeric" placeholder="88"') + '</label><label class="f">Estado' + sel('eqs.' + i + '.estado', ESTADOS, e.estado) + '</label><label class="f">Garantía' + sel('eqs.' + i + '.gar', GARANTIAS, e.gar) + '</label></div>' : '<div class="cq-sum small muted" data-act="cot-det" data-i="' + i + '">' + esc([e.cap, batTxt(e) ? '🔋 ' + batTxt(e) + '%' : '', e.estado, e.gar].filter(Boolean).join(' · ')) + ' <u>cambiar</u></div>') +
+    '<div class="cq-out" data-out="' + i + '"></div></div>';
+  const panelHtml = () => { const q = draft();
+    return '<div class="card cq-panel">' +
+      '<div class="cq-sec"><div class="cq-h"><b>1</b> Cliente</div><div class="cq-row"><label class="f grow">Nombre' + inp('name', q.name, ' list="cotClients" autocomplete="off" placeholder="Buscá un cliente o escribí el nombre"') + '</label><label class="f cq-tel">WhatsApp' + inp('phone', q.phone, ' inputmode="tel" placeholder="381…"') + '</label></div></div>' +
+      '<div class="cq-sec"><div class="cq-h"><b>2</b> Equipos <small>hasta 3 · ★ = recomendado</small></div>' + q.eqs.map((e, i) => eqRow(e, i, q)).join('') + (q.eqs.length < 3 ? '<button type="button" class="cq-add" data-act="cot-agregar">+ Comparar con otro equipo</button>' : '') + '</div>' +
+      '<div class="cq-sec"><div class="cq-h"><b>3</b> Pago</div><div class="cq-grid4"><label class="f">Dólar del día' + inp('rate', q.rate, ' inputmode="decimal"') + '</label><label class="f">Entrega efectivo $' + inp('entrega', q.entrega, ' inputmode="decimal" placeholder="0"') + '</label><label class="f">Paga por mes $' + inp('presu', q.presu, ' inputmode="decimal" placeholder="opcional"') + '</label></div>' +
+      '<div class="cq-canje"><span class="cq-lbl">🔁 Canje</span>' + inp('canje.desc', q.canje.desc, ' placeholder="¿Qué entrega? Ej: iPhone 11" aria-label="Qué entrega"') + inp('canje.val', q.canje.val, ' inputmode="decimal" placeholder="Le tomo…" aria-label="Valor de toma"') + sel('canje.cur', ['ARS', 'USD'], q.canje.cur) + '</div>' +
+      '<div class="cq-planes"><span class="small strong">Cuotas</span>' + [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => '<button type="button" data-act="cot-plan" data-n="' + n + '" class="' + (q.planes.includes(n) ? 'on' : '') + '" title="+' + esc((q.rec || {})[n]) + '%">' + n + '</button>').join('') + '<button type="button" class="cq-gear" data-act="cot-recargos" title="Recargo de cada plan y cuáles ofrecer">⚙️ Recargos</button></div>' +
+      '<label class="check cq-vercont"><input type="checkbox" data-cot="verContado"' + (q.verContado !== false ? ' checked' : '') + '> Mostrar precio de contado al cliente</label>' +
+      '<details class="cq-opts"' + (q.opts ? ' open' : '') + '><summary>Más opciones · válida ' + esc(q.horas) + ' h · ' + esc((REDONDEOS.find((r) => r[0] === Number(q.redondeo)) || REDONDEOS[0])[1].toLowerCase()) + '</summary><div class="cq-row"><label class="f cq-num">Válida (horas)' + inp('horas', q.horas, ' inputmode="numeric"') + '</label><label class="f">Redondear cuotas<select data-cot="redondeo">' + REDONDEOS.map((r) => '<option value="' + r[0] + '"' + (Number(q.redondeo) === r[0] ? ' selected' : '') + '>' + r[1] + '</option>').join('') + '</select></label></div><p class="small muted">Saldo = contado − canje − entrega. Cuota = saldo × (1 + recargo del plan) ÷ cuotas, y se redondea para arriba. Tocá una cuota (en la lista de abajo de cada equipo) para escribir el monto a mano. Precio "auto" = costo + recargo (menos de USD 500: +50 · hasta 799: +70 · 800 o más: +90).</p></details></div>' +
+      '<datalist id="cotClients">' + Object.entries(A.db.clients || {}).slice(0, 600).map(([ph, c]) => '<option value="' + esc(c.name || '') + '" data-ph="' + esc(ph) + '">' + esc(ph) + '</option>').join('') + '</datalist><datalist id="cotStock">' + stock().map((x) => '<option value="' + esc(stockLbl(x)) + '">').join('') + '</datalist></div>'; };
+  /* Partes que cambian al escribir (sin redibujar los campos: no se pierde el foco). */
+  const actualizar = () => { const q = draft(), k = A.cotCalc(q), vc = verCostos();
+    q.eqs.forEach((e, i) => { const box = document.querySelector('[data-out="' + i + '"]'); if (!box) return; const c = k.eqs.find((x) => x.idx === i), pi = document.querySelector('[data-cot="eqs.' + i + '.precio"]'); if (pi) pi.placeholder = c ? 'auto: ' + c.auto : 'auto';
+      box.innerHTML = c ? '<span class="cq-k"><i>Contado</i><b>' + usdT(c.usd) + '</b> ' + ars(c.contado) + '</span>' + (vc ? '<span class="cq-k cq-gan"><i>Ganás</i><b>' + ars(c.ganContado) + '</b>' + (c.cuotas.length ? ' · en ' + c.principal + ' cuotas ' + ars(c.ganFin) : '') + '</span>' : '') + (c.saldo !== c.contado ? '<span class="cq-k"><i>Saldo</i><b>' + ars(c.saldo) + '</b></span>' : '') +
+        (c.cuotas.length ? '<span class="cq-cuotas">' + c.cuotas.map((x) => '<em role="button" tabindex="0" data-act="cot-editc" data-i="' + i + '" data-n="' + x.n + '" class="' + (x.n === c.cerca ? 'cerca' : x.n === c.principal ? 'pp' : '') + (x.man ? ' man' : '') + '" title="' + (x.man ? 'Monto a mano · tocá para cambiar' : '+' + x.pct + '% · tocá para cambiar el monto') + '">' + x.n + '× ' + ars(x.cuota) + (x.man ? ' ✎' : '') + '</em>').join('') + '</span>' : '') : '<span class="muted small">Escribí el equipo y el costo.</span>'; });
+    const cv = A.$('#cotCanvas'); if (cv) { cancelAnimationFrame(actualizar._r); actualizar._r = requestAnimationFrame(() => A.cotDibujar(cv, q)); } };
+  const histHtml = () => { const all = list().slice().sort((a, b) => String(b.at).localeCompare(String(a.at))), qf = String(ui.cotQ || '').toLowerCase(), ef = ui.cotEst || '', pend = A.cotPendientes();
     const rows = all.filter((c) => (!ef || c.estado === ef) && (!qf || (c.name + ' ' + c.phone + ' ' + c.resumen).toLowerCase().includes(qf)));
-    const pend = A.cotPendientes();
-    return '<div class="card" style="margin-top:16px"><div class="card-head"><h2>Historial de cotizaciones</h2>' + A.chip(all.length + '', 'muted') + '<div class="spacer"></div><input class="cot-buscar" data-act="cot-q" placeholder="Buscar cliente…" value="' + esc(ui.cotQ || '') + '"><select data-act="cot-est"><option value="">Todos los estados</option>' + Object.entries(EST).map(([k2, v]) => '<option value="' + k2 + '"' + (ef === k2 ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select></div>' +
+    return '<div class="card" style="margin-top:16px"><div class="cq-hist-h"><h2>Historial</h2>' + A.chip(all.length + '', 'muted') + '<div class="spacer"></div><input class="cot-buscar" data-act="cot-q" placeholder="Buscar cliente…" value="' + esc(ui.cotQ || '') + '"><select class="cot-filtro" data-act="cot-est"><option value="">Todas</option>' + Object.entries(EST).map(([k2, v]) => '<option value="' + k2 + '"' + (ef === k2 ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select></div>' +
       (pend.length ? '<div class="fd-alerta bad">⏰ ' + pend.length + ' cotización' + (pend.length === 1 ? '' : 'es') + ' lleva' + (pend.length === 1 ? '' : 'n') + ' más de 2 días en "Enviada" sin respuesta. Escribiles para seguir la venta.</div>' : '') +
       '<div class="list">' + (rows.length ? rows.map((c) => { const late = pend.includes(c), e = EST[c.estado] || EST.enviada;
-        return '<div class="item' + (late ? ' cot-late' : '') + '"><div class="grow"><span class="strong">' + esc(c.name || 'Sin nombre') + '</span> ' + A.chip(e[0], e[1]) + (late ? ' ' + A.chip('2+ días sin respuesta', 'bad') : '') + '<div class="sub-t">' + esc(c.f) + ' · ' + esc(c.resumen || '') + (c.phone ? ' · ' + esc(c.phone) : '') + '</div></div>' +
-          '<select data-act="cot-estado" data-id="' + esc(c.id) + '">' + Object.entries(EST).map(([k2, v]) => '<option value="' + k2 + '"' + (c.estado === k2 ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select>' +
+        return '<div class="item' + (late ? ' cot-late' : '') + '"><div class="grow"><span class="strong">' + esc(c.name || 'Sin nombre') + '</span> ' + A.chip(e[0], e[1]) + (late ? ' ' + A.chip('2+ días sin respuesta', 'bad') : '') + '<div class="sub-t">' + esc(c.f) + ' · ' + esc(c.resumen || '') + '</div></div>' +
+          '<select class="cot-estado" data-act="cot-estado" data-id="' + esc(c.id) + '">' + Object.entries(EST).map(([k2, v]) => '<option value="' + k2 + '"' + (c.estado === k2 ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select>' +
           (c.phone ? '<a class="btn-sm btn-wa" target="_blank" rel="noopener" href="' + A.waLink(c.phone, 'Hola ' + A.first(c.name || '') + '! ¿Pudiste ver la cotización que te pasé? Cualquier duda te ayudo 🙌') + '">Seguir</a>' : '') +
-          '<button class="btn-sm btn-2" data-act="cot-abrir" data-id="' + esc(c.id) + '">Abrir</button>' + (c.estado !== 'vendida' ? '<button class="btn-sm btn-good" data-act="cot-vender" data-id="' + esc(c.id) + '">Convertir en venta</button>' : '') + '<button class="btn-sm btn-2" data-act="cot-borrar" data-id="' + esc(c.id) + '" title="Borrar">✕</button></div>'; }).join('') : '<div class="empty">Todavía no guardaste cotizaciones.</div>') + '</div></div>'; };
-  A.extra.cotizador = () => { setTimeout(repintar, 0); return '<div class="page-head"><div><h1>Cotizador</h1><p>Cargás a la izquierda; a la derecha queda la ficha para mandarle al cliente.</p></div></div>' +
-    '<div class="cot-wrap"><div id="cotPanel">' + panelHtml() + '</div><div class="cot-side"><div class="cot-prev"><canvas id="cotCanvas" width="1080" height="1920"></canvas></div><div class="cot-acts"><button class="btn btn-brand" data-act="cot-png">⬇ Descargar imagen</button><button class="btn btn-2" data-act="cot-copiar">Copiar texto</button><button class="btn btn-wa" data-act="cot-wa">Enviar por WhatsApp</button><button class="btn btn-good" data-act="cot-guardar">Guardar cotización</button></div><p class="small muted" style="text-align:center">La ficha no muestra costos, recargos ni márgenes.</p></div></div>' + histHtml(); };
-  const repintar = () => { const cv = A.$('#cotCanvas'); if (cv) A.cotDibujar(cv, draft()); };
-  const refrescarPanel = () => { const box = A.$('#cotPanel'); if (!box) return; const a = document.activeElement, path = a && a.dataset && a.dataset.cot, pos = a && a.selectionStart; box.innerHTML = panelHtml(); if (path) { const el = box.querySelector('[data-cot="' + path + '"]'); if (el) { el.focus(); try { if (pos != null) el.setSelectionRange(pos, pos); } catch (_) {} } } repintar(); };
-  let tmr = null; const pronto = () => { clearTimeout(tmr); tmr = setTimeout(refrescarPanel, 220); };
+          '<button class="btn-sm btn-2" data-act="cot-abrir" data-id="' + esc(c.id) + '">Abrir</button>' + (c.estado !== 'vendida' ? '<button class="btn-sm btn-good" data-act="cot-vender" data-id="' + esc(c.id) + '">Pasar a venta</button>' : '') + '<button class="btn-sm btn-2" data-act="cot-borrar" data-id="' + esc(c.id) + '" title="Borrar">✕</button></div>'; }).join('') : '<div class="empty">Todavía no hay cotizaciones guardadas.</div>') + '</div></div>'; };
+  A.extra.cotizador = () => { setTimeout(actualizar, 0); const q = draft();
+    return '<div class="page-head"><div><h1>Cotizador</h1><p>Cargá el cliente y el equipo: la ficha se arma sola.</p></div><div class="spacer"></div>' + (q.id ? A.chip('Editando una guardada', 'warn') + ' ' : '') + '<button class="btn-2" data-act="cot-nueva">Nueva cotización</button></div>' +
+      '<div class="cq-wrap"><div id="cotPanel">' + panelHtml() + '</div><div class="cq-side"><div class="cq-prev"><canvas id="cotCanvas" width="1080" height="1920" data-act="cot-zoom" title="Ver grande"></canvas></div>' +
+      '<button class="btn btn-wa cq-send" data-act="cot-enviar">📲 Enviar al cliente</button><div class="cq-acts"><button class="btn-2" data-act="cot-png">⬇ Imagen</button><button class="btn-2" data-act="cot-copiar">Copiar texto</button><button class="btn-2" data-act="cot-guardar">Guardar</button></div><p class="small muted cq-note">' + (A.esCelu && A.esCelu() ? 'Abre compartir con la imagen y el texto: elegí WhatsApp y el contacto.' : 'Descarga la imagen y abre su chat con el texto listo: arrastrá la imagen al chat.') + ' Queda guardada en el historial. La ficha no muestra costos.</p></div></div>' + histHtml() + '<div class="cq-fab"><button class="btn-2" data-act="cot-zoom">👁 Ver ficha</button><button class="btn btn-wa" data-act="cot-enviar">📲 Enviar al cliente</button></div>'; };
+  const refrescarPanel = () => { const box = A.$('#cotPanel'); if (!box) return; box.innerHTML = panelHtml(); actualizar(); };
   const setPath = (q, path, v) => { const ps = path.split('.'); let o = q; for (let i = 0; i < ps.length - 1; i++) o = o[ps[i]]; o[ps[ps.length - 1]] = v; };
 
   /* ---------- Guardar / estados ---------- */
   const resumenDe = (q) => A.cotCalc(q).eqs.map((e) => nombreEq(e) + ' ' + usdT(e.usd)).join(' · ');
   A.cotPendientes = () => { const lim = Date.now() - 2 * 864e5; return list().filter((c) => c.estado === 'enviada' && new Date((c.hist && c.hist.length ? c.hist[c.hist.length - 1].at : c.at)).getTime() < lim); };
-  const guardar = (q, msg, silent) => A.act(async () => { const next = A.clone(A.db); next.cotizaciones = (next.cotizaciones || []).slice(); const now = new Date().toISOString(), data = A.clone(q); data.id = q.id || A.uid();
+  const guardar = (q, msg) => A.act(async () => { const next = A.clone(A.db); next.cotizaciones = (next.cotizaciones || []).slice(); const now = new Date().toISOString(), data = A.clone(q); data.id = q.id || A.uid();
     const i = next.cotizaciones.findIndex((c) => c.id === data.id), base = i >= 0 ? next.cotizaciones[i] : { id: data.id, at: now, f: A.today(), estado: 'enviada', hist: [{ at: now, estado: 'enviada' }] };
-    const row = Object.assign({}, base, { name: q.name.trim(), phone: String(q.phone || '').replace(/\D/g, ''), hasta: hastaDe(q).toISOString(), data, resumen: resumenDe(q), upd: now });
-    if (i >= 0) next.cotizaciones[i] = row; else next.cotizaciones.push(row); await A.saveDb(next, 'Cotización ' + (i >= 0 ? 'actualizada' : 'guardada') + ' para ' + row.name + ': ' + row.resumen); q.id = data.id; A._keepScroll = true; A.render(); }, silent ? '' : msg);
-  const validar = (q) => { if (!String(q.name || '').trim()) { A.toast('Poné el nombre del cliente.', true); return false; } if (!A.cotCalc(q).eqs.length) { A.toast('Cargá al menos un equipo.', true); return false; } return true; };
+    const row = Object.assign({}, base, { name: String(q.name || '').trim(), phone: String(q.phone || '').replace(/\D/g, ''), hasta: hastaDe(q).toISOString(), data, resumen: resumenDe(q), upd: now });
+    if (i >= 0) next.cotizaciones[i] = row; else next.cotizaciones.push(row); await A.saveDb(next, 'Cotización ' + (i >= 0 ? 'actualizada' : 'guardada') + ' para ' + row.name + ': ' + row.resumen); q.id = data.id; A._keepScroll = true; A.render(); }, msg);
+  const validar = (q) => { if (!String(q.name || '').trim()) { A.toast('Poné el nombre del cliente.', true); const el = A.$('[data-cot="name"]'); if (el) el.focus(); return false; } if (!A.cotCalc(q).eqs.length) { A.toast('Cargá al menos un equipo.', true); return false; } return true; };
+  const nombreArchivo = (q) => ('Cotizacion iCLUB ' + (q.name || '')).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w .-]/g, '').trim() + '.png';
+  const blobDe = (q) => new Promise((res) => A.cotDibujar(document.createElement('canvas'), q).toBlob(res, 'image/png'));
+  const bajar = (blob, name) => { const a = document.createElement('a'); a.download = name; a.rel = 'noopener'; a.href = URL.createObjectURL(blob); a.style.display = 'none'; document.body.appendChild(a); a.dispatchEvent(new MouseEvent('click')); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000); };
+  const copiar = async (t) => { try { await navigator.clipboard.writeText(t); return true; } catch (_) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* nada */ } ta.remove(); return ok; } };
 
   /* ---------- Convertir en venta ---------- */
-  A.cotVender = (id) => { const c = list().find((x) => x.id === id); if (!c) return; const k = A.cotCalc(c.data);
-    A.modal('Convertir en venta · ' + c.name, '<form id="cotVentaForm" class="grid" data-id="' + esc(id) + '"><label class="f">Equipo<select name="eq">' + k.eqs.map((e, i) => '<option value="' + i + '"' + (e.reco ? ' selected' : '') + '>' + esc(nombreEq(e) + ' · ' + usdT(e.usd)) + '</option>').join('') + '</select></label><label class="f">Cómo paga<select name="forma"><option value="contado">Contado</option>' + (k.eqs[0] && k.eqs[0].cuotas.length ? k.eqs[0].cuotas.map((x) => '<option value="' + x.n + '">' + x.n + ' cuotas</option>').join('') : '') + '</select></label><p class="small muted">Se abre Registrar venta con todo cargado (cliente, equipo, precio, canje y cuotas). Revisás y confirmás ahí.</p><button class="btn-good">Pasar a Registrar venta</button></form>', { noFocus: true }); };
-  const aVenta = (c, ei, forma) => { const q = c.data, k = A.cotCalc(q), e = k.eqs[ei]; if (!e) throw Error('Equipo inválido.'); const pos = A.pos; pos.reset();
+  A.cotVender = (id) => { const c = list().find((x) => x.id === id); if (!c) return; const k = A.cotCalc(migrar(A.clone(c.data)));
+    A.modal('Pasar a venta · ' + c.name, '<form id="cotVentaForm" class="grid" data-id="' + esc(id) + '"><label class="f">Equipo<select name="eq">' + k.eqs.map((e, i) => '<option value="' + i + '"' + (e.reco ? ' selected' : '') + '>' + esc(nombreEq(e) + ' · ' + usdT(e.usd)) + '</option>').join('') + '</select></label><label class="f">Cómo paga<select name="forma"><option value="contado">Contado</option>' + k.planes.map((n) => '<option value="' + n + '">' + n + ' cuotas</option>').join('') + '</select></label><p class="small muted">Se abre Registrar venta con todo cargado (cliente, equipo, precio, canje y cuotas). Revisás y confirmás ahí.</p><button class="btn-good">Pasar a Registrar venta</button></form>', { noFocus: true }); };
+  const aVenta = (c, ei, forma) => { const q = migrar(A.clone(c.data)), k = A.cotCalc(q), e = k.eqs[ei]; if (!e) throw Error('Equipo inválido.'); const pos = A.pos; pos.reset();
     const ph = d10(c.phone), key = Object.keys(A.db.clients || {}).find((p) => ph && d10(p) === ph);
     if (key) pos.client = key; else { pos.newClient = true; pos.nc.name = c.name; pos.nc.phone = String(c.phone || '').replace(/\D/g, ''); }
     const it = e.inv && (A.db.inventory || []).find((x) => x.id === e.inv && Number(x.stock) > 0);
-    if (it) pos.item = it.id; else { pos.newProduct = true; Object.assign(pos.np, { name: nombreEq(e), cat: 'Celulares', currency: 'USD', cost: String(e.costo), price: String(e.usd), stock: 1, spec: [e.color, e.bat ? e.bat + '% batería' : '', e.estado].filter(Boolean).join(' · ') }); }
+    if (it) pos.item = it.id; else { pos.newProduct = true; Object.assign(pos.np, { name: nombreEq(e), cat: 'Celulares', currency: 'USD', cost: String(e.costo), price: String(e.usd), stock: 1, spec: [e.color, batTxt(e) ? batTxt(e) + '% batería' : '', e.estado].filter(Boolean).join(' · ') }); }
     pos.cash = String(e.contado);
     if (k.canjeArs > 0) { pos.trade = true; pos.tr.model = q.canje.desc || 'Equipo en canje'; pos.tr.value = String(Math.round(k.canjeArs)); }
-    if (forma !== 'contado') { const pl = e.cuotas.find((x) => x.n === Number(forma)); if (pl) { pos.mode = 'financiado'; pos.adel = String(k.entrega || 0); pos.count = String(pl.n); pos.installment = String(pl.cuota); pos.freq = 'Mensual'; const d = new Date(); d.setMonth(d.getMonth() + 1); pos.firstDue = d.toISOString().slice(0, 10); } }
+    const pl = forma !== 'contado' && e.cuotas.find((x) => x.n === Number(forma));
+    if (pl) { pos.mode = 'financiado'; pos.adel = String(k.entrega || 0); pos.count = String(pl.n); pos.installment = String(pl.cuota); pos.freq = 'Mensual'; const d = new Date(); d.setMonth(d.getMonth() + 1); pos.firstDue = d.toISOString().slice(0, 10); }
     else { pos.mode = 'contado'; pos.paid = String(Math.max(0, e.contado - k.canjeArs)); pos.paidTouched = true; }
     pos.cotId = c.id; };
 
+  /* ---------- ⚙️ Recargos: % por cantidad de cuotas, cuáles ofrecer y redondeo (quedan guardados para las próximas) ---------- */
+  A.cotRecargosModal = () => { const c = A.cotCfg(), q = draft(), rec = Object.assign({}, c.rec, q.rec || {}), ej = 100000;
+    A.modal('⚙️ Recargos de las cuotas', '<form id="cotRecForm"><p class="small muted">Recargo sobre el saldo para cada plan. Tildá los que querés ofrecer siempre. Ejemplo con un saldo de ' + ars(ej) + '.</p><div class="table-wrap"><table class="table cq-rec"><thead><tr><th>Ofrecer</th><th>Cuotas</th><th>Recargo %</th><th class="num">Total</th><th class="num">Cuota</th></tr></thead><tbody>' +
+      Object.keys(DEF_REC).map(Number).map((n) => { const p = Number(rec[n]) || 0, tot = ej * (1 + p / 100); return '<tr><td><input type="checkbox" name="o' + n + '"' + (q.planes.includes(n) ? ' checked' : '') + ' style="width:20px;height:20px;min-height:0"></td><td><b>' + n + '</b></td><td><input name="r' + n + '" inputmode="decimal" value="' + esc(p) + '" style="width:90px" data-n="' + n + '"></td><td class="num" data-tot="' + n + '">' + ars(tot) + '</td><td class="num" data-cu="' + n + '">' + ars(tot / n) + '</td></tr>'; }).join('') +
+      '</tbody></table></div><label class="f" style="margin-top:10px">Redondear cuotas<select name="red">' + REDONDEOS.map((r) => '<option value="' + r[0] + '"' + (Number(q.redondeo) === r[0] ? ' selected' : '') + '>' + r[1] + '</option>').join('') + '</select></label><div class="row-flex" style="margin-top:12px"><button class="btn-good">Guardar</button><button type="button" class="btn-2" data-act="cot-rec-def">Volver a los de siempre</button></div><p class="small muted">Se aplica a esta cotización y a las nuevas. Las ya enviadas no cambian.</p></form>', { noFocus: true }); };
+  document.addEventListener('input', (ev) => { const el = ev.target; if (!el.closest || !el.closest('#cotRecForm') || !el.dataset.n) return; const n = Number(el.dataset.n), tot = 100000 * (1 + A.num(el.value) / 100); const t = A.$('[data-tot="' + n + '"]'), cu = A.$('[data-cu="' + n + '"]'); if (t) t.textContent = ars(tot); if (cu) cu.textContent = ars(tot / n); });
+  document.addEventListener('click', (ev) => { if (!ev.target.closest('[data-act="cot-rec-def"]')) return; ev.preventDefault(); const f = A.$('#cotRecForm'); if (!f) return; Object.entries(DEF_REC).forEach(([n, p]) => { f.elements['r' + n].value = p; f.elements['r' + n].dispatchEvent(new Event('input', { bubbles: true })); f.elements['o' + n].checked = [3, 6, 9, 12].includes(Number(n)); }); f.elements.red.value = '500'; });
+  document.addEventListener('submit', (ev) => { const f = ev.target; if (f.id !== 'cotRecForm') return; ev.preventDefault(); const rec = {}, of = [];
+    Object.keys(DEF_REC).forEach((n) => { rec[n] = Math.max(0, A.num(f.elements['r' + n].value)); if (f.elements['o' + n].checked) of.push(Number(n)); }); if (!of.length) { A.toast('Tildá al menos un plan para ofrecer.', true); return; } const red = Number(f.elements.red.value) || 0;
+    const q = draft(); q.rec = rec; q.planes = of.slice(); q.redondeo = red; q.manual = {};
+    A.act(async () => { const next = A.clone(A.db); next.settings = Object.assign({}, next.settings, { cot: { rec, ofrecer: of, redondeo: red } }); await A.saveDb(next, 'Recargos del cotizador actualizados'); A.closeModal(); refrescarPanel(); }, 'Recargos guardados.'); });
+
   /* ---------- Eventos ---------- */
+  const desdeStock = (e, val, q) => { const it = stock().find((x) => stockLbl(x) === val); if (!it) { e.inv = ''; return false; } e.inv = it.id; e.modelo = it.name; e.cap = it.spec || ''; e.costo = String(M.r2(it.moneda === 'ARS' ? Number(it.costo || 0) / (Number(q.rate) || A.rate()) : Number(it.costo || 0))); e.precio = ''; return true; };
   document.addEventListener('input', (ev) => { const el = ev.target; if (!el.dataset) return;
-    if (el.dataset.cot) { const q = draft(), p = el.dataset.cot; if (el.type === 'checkbox') { setPath(q, p, el.checked); refrescarPanel(); return; } setPath(q, p, el.value); const m = p.match(/^eqs\.(\d+)\.rec$/); if (m) q.eqs[+m[1]].recManual = true; if (p === 'name') { const o = [...document.querySelectorAll('#cotClients option')].find((x) => x.value === el.value); if (o && !q.phone) q.phone = o.dataset.ph; } pronto(); return; }
-    if (el.dataset.act === 'cot-q') { ui.cotQ = el.value; clearTimeout(tmr); tmr = setTimeout(() => { A._keepScroll = true; A.render(); const s = A.$('.cot-buscar'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 300); } });
-  document.addEventListener('change', (ev) => { const el = ev.target; if (!el.dataset) return; const q = draft();
-    if (el.dataset.cot && el.tagName === 'SELECT') { setPath(q, el.dataset.cot, el.value); refrescarPanel(); return; }
-    if (el.dataset.cot && el.type === 'checkbox') return;
-    if (el.dataset.act === 'cot-reco') { q.reco = Number(el.dataset.i); refrescarPanel(); }
-    else if (el.dataset.act === 'cot-plan') { const n = Number(el.dataset.n); q.planes = el.checked ? [...new Set(q.planes.concat(n))].sort((a, b) => a - b) : q.planes.filter((x) => x !== n); refrescarPanel(); }
-    else if (el.dataset.act === 'cot-stock') { const i = Number(el.dataset.i), it = (A.db.inventory || []).find((x) => x.id === el.value), e = q.eqs[i]; e.inv = el.value; if (it) { e.modelo = it.name; e.cap = it.spec || ''; e.costo = String(M.r2(it.moneda === 'ARS' ? Number(it.costo || 0) / (Number(q.rate) || A.rate()) : Number(it.costo || 0))); e.recManual = false; } refrescarPanel(); }
-    else if (el.dataset.act === 'cot-est') { ui.cotEst = el.value; A._keepScroll = true; A.render(); }
+    if (el.dataset.cot && el.closest('#cotPanel')) { const q = draft(), p = el.dataset.cot; if (el.type === 'checkbox') { setPath(q, p, el.checked); actualizar(); return; }
+      const m = p.match(/^eqs\.(\d+)\.modelo$/); if (m && desdeStock(q.eqs[+m[1]], el.value, q)) { Object.keys(q.manual || {}).forEach((kk) => { if (kk.split('-')[0] === m[1]) delete q.manual[kk]; }); refrescarPanel(); return; }
+      setPath(q, p, el.value); if (q.manual && /^(rate|entrega|canje\.|eqs\.\d+\.(costo|precio))/.test(p)) { const mm = p.match(/^eqs\.(\d+)\./); Object.keys(q.manual).forEach((kk) => { if (!mm || kk.split('-')[0] === mm[1]) delete q.manual[kk]; }); } if (p === 'name') { const o = [...document.querySelectorAll('#cotClients option')].find((x) => x.value === el.value); if (o) { q.phone = o.dataset.ph; const t = A.$('[data-cot="phone"]'); if (t) t.value = o.dataset.ph; } }
+      actualizar(); return; }
+    if (el.dataset.act === 'cot-q') { ui.cotQ = el.value; clearTimeout(A._cotT); A._cotT = setTimeout(() => { A._keepScroll = true; A.render(); const s2 = A.$('.cot-buscar'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } }, 300); } });
+  document.addEventListener('change', (ev) => { const el = ev.target; if (!el.dataset) return;
+    if (el.dataset.cot && el.tagName === 'SELECT' && el.closest('#cotPanel')) { const q = draft(); setPath(q, el.dataset.cot, el.dataset.cot === 'redondeo' ? Number(el.value) : el.value); if (el.dataset.cot === 'redondeo' || el.dataset.cot === 'canje.cur') q.manual = {}; if (el.dataset.cot === 'redondeo') refrescarPanel(); else actualizar(); return; }
+    if (el.dataset.act === 'cot-est') { ui.cotEst = el.value; A._keepScroll = true; A.render(); }
     else if (el.dataset.act === 'cot-estado') { const id = el.dataset.id, v = el.value; A.act(async () => { const next = A.clone(A.db); next.cotizaciones = next.cotizaciones.map((c) => c.id === id ? Object.assign({}, c, { estado: v, hist: (c.hist || []).concat([{ at: new Date().toISOString(), estado: v }]) }) : c); const c = next.cotizaciones.find((x) => x.id === id); await A.saveDb(next, 'Cotización de ' + c.name + ': ' + EST[v][0]); A._keepScroll = true; A.render(); }, 'Estado: ' + EST[v][0] + '.'); } });
-  document.addEventListener('click', async (ev) => { const b = ev.target.closest('[data-act^="cot-"]'); if (!b || b.matches('select,input')) return; const act = b.dataset.act, q = draft();
-    if (b.type === 'checkbox' || b.type === 'radio') return; ev.preventDefault();
-    if (act === 'cot-agregar') { if (q.eqs.length < 3) q.eqs.push(eqVacio()); refrescarPanel(); }
-    else if (act === 'cot-quitar') { const i = Number(b.dataset.i); q.eqs.splice(i, 1); if (q.reco >= q.eqs.length) q.reco = 0; refrescarPanel(); }
-    else if (act === 'cot-rec-auto') { q.eqs[Number(b.dataset.i)].recManual = false; refrescarPanel(); }
-    else if (act === 'cot-nueva') { ui.cot = nuevo(); A._keepScroll = true; A.render(); }
-    else if (act === 'cot-png') { if (!validar(q)) return; const cv = A.cotDibujar(document.createElement('canvas'), q), name = ('Cotizacion iCLUB ' + (q.name || '')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w .-]/g, '').trim() + '.png';
-      cv.toBlob(async (blob) => { const file = new File([blob], name, { type: 'image/png' }); if (A.esCelu && A.esCelu() && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (_) { /* sigue con descarga */ } } const a = document.createElement('a'); a.download = name; a.rel = 'noopener'; a.href = URL.createObjectURL(blob); a.style.display = 'none'; document.body.appendChild(a); a.dispatchEvent(new MouseEvent('click')); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000); A.toast('Imagen descargada.'); }, 'image/png'); }
-    else if (act === 'cot-copiar') { if (!validar(q)) return; const t = A.cotTexto(q); try { await navigator.clipboard.writeText(t); } catch (_) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) { /* nada */ } ta.remove(); } A.toast('Texto copiado. Pegalo en WhatsApp.'); }
-    else if (act === 'cot-wa') { if (!validar(q)) return; window.open(A.waLink(q.phone || '', A.cotTexto(q)), '_blank', 'noopener'); guardar(q, '', true); }
-    else if (act === 'cot-guardar') { if (!validar(q)) return; guardar(q, 'Cotización guardada en el historial.'); }
-    else if (act === 'cot-abrir') { const c = list().find((x) => x.id === b.dataset.id); if (!c) return; ui.cot = Object.assign(nuevo(), A.clone(c.data), { id: c.id }); window.scrollTo(0, 0); A.render(); }
+  document.addEventListener('toggle', (ev) => { if (ev.target.classList && ev.target.classList.contains('cq-opts')) draft().opts = ev.target.open; }, true);
+  document.addEventListener('click', async (ev) => { const b = ev.target.closest('[data-act^="cot-"]'); if (!b || b.matches('select,input')) return; ev.preventDefault(); const act = b.dataset.act, q = draft(), i = Number(b.dataset.i);
+    if (act === 'cot-agregar') { if (q.eqs.length < 3) q.eqs.push(eqVacio()); refrescarPanel(); const el = A.$('[data-cot="eqs.' + (q.eqs.length - 1) + '.modelo"]'); if (el) el.focus(); }
+    else if (act === 'cot-quitar') { q.eqs.splice(i, 1); q.manual = {}; if (Number(q.reco) >= q.eqs.length) q.reco = 0; refrescarPanel(); }
+    else if (act === 'cot-reco') { q.reco = i; refrescarPanel(); }
+    else if (act === 'cot-det') { q.eqs[i].det = !q.eqs[i].det; refrescarPanel(); }
+    else if (act === 'cot-plan') { const n = Number(b.dataset.n); q.planes = q.planes.includes(n) ? q.planes.filter((x) => x !== n) : [...new Set(q.planes.concat(n))].sort((a, c) => a - c); b.classList.toggle('on'); actualizar(); }
+    else if (act === 'cot-editc') { const n = Number(b.dataset.n), key = i + '-' + n, c = (A.cotCalc(q).eqs.find((x) => x.idx === i) || { cuotas: [] }).cuotas.find((x) => x.n === n); if (!c) return;
+      const v = prompt('Cuota de ' + n + ' meses. Escribí el monto que querés (vacío = volver al automático):', c.man ? String(c.cuota) : ''); if (v === null) return; const m = A.num(v); q.manual = q.manual || {}; if (m > 0) q.manual[key] = m; else delete q.manual[key]; actualizar(); }
+    else if (act === 'cot-recargos') A.cotRecargosModal();
+    else if (act === 'cot-nueva') { ui.cot = nuevo(); A._keepScroll = true; A.render(); setTimeout(() => { const el = A.$('[data-cot="name"]'); if (el) el.focus(); }, 30); }
+    else if (act === 'cot-zoom') { const url = A.$('#cotCanvas').toDataURL('image/png'); A.modal('Así la ve el cliente', '<img src="' + url + '" alt="" style="width:100%;max-width:420px;display:block;margin:0 auto;border-radius:16px">', { noFocus: true }); }
+    else if (act === 'cot-png') { if (!validar(q)) return; bajar(await blobDe(q), nombreArchivo(q)); A.toast('Imagen descargada.'); }
+    else if (act === 'cot-copiar') { if (!validar(q)) return; await copiar(A.cotTexto(q)); A.toast('Texto copiado. Pegalo en WhatsApp.'); }
+    else if (act === 'cot-guardar') { if (!validar(q)) return; guardar(q, 'Guardada en el historial.'); }
+    else if (act === 'cot-enviar') { if (!validar(q)) return; const txt = A.cotTexto(q), blob = await blobDe(q), file = new File([blob], nombreArchivo(q), { type: 'image/png' });
+      if (A.esCelu && A.esCelu() && navigator.canShare && navigator.canShare({ files: [file], text: txt })) { try { await navigator.share({ files: [file], text: txt }); } catch (_) { /* canceló */ } }
+      else { bajar(blob, nombreArchivo(q)); await copiar(txt); window.open(A.waLink(q.phone || '', txt), '_blank', 'noopener'); }
+      guardar(q, 'Listo: imagen descargada, texto en el chat y cotización guardada.'); }
+    else if (act === 'cot-abrir') { const c = list().find((x) => x.id === b.dataset.id); if (!c) return; ui.cot = Object.assign(nuevo(), migrar(A.clone(c.data)), { id: c.id }); window.scrollTo(0, 0); A.render(); }
     else if (act === 'cot-vender') A.cotVender(b.dataset.id);
     else if (act === 'cot-borrar') { const c = list().find((x) => x.id === b.dataset.id); if (!c || !confirm('¿Borrar la cotización de ' + c.name + '?')) return; A.act(async () => { const next = A.clone(A.db); next.cotizaciones = next.cotizaciones.filter((x) => x.id !== c.id); await A.saveDb(next, 'Cotización borrada: ' + c.name); if (ui.cot && ui.cot.id === c.id) ui.cot = nuevo(); A._keepScroll = true; A.render(); }, 'Cotización borrada.'); } });
   document.addEventListener('submit', (ev) => { const f = ev.target; if (f.id !== 'cotVentaForm') return; ev.preventDefault(); const c = list().find((x) => x.id === f.dataset.id); if (!c) return;
@@ -202,7 +253,7 @@
   A.quickQuote = () => { location.hash = 'cotizador'; };
   /* Aviso en Seguimiento: cotizaciones enviadas hace 2+ días sin respuesta. */
   const segCount = A.seguimientoCount; if (segCount) A.seguimientoCount = () => segCount() + A.cotPendientes().length;
-  const segView = A.extra.seguimiento; if (segView) A.extra.seguimiento = () => { const html = segView(), p = A.cotPendientes(); if (!p.length) return html;
+  const segView = A.extra.seguimiento; if (segView) A.extra.seguimiento = () => { const html = segView(), p = A.cotPendientes(); if (!p.length) return html; const t = A.ui.segTab || 'hoy'; if (t !== 'hoy' && t !== 'consultas') return html;
     const card = '<div class="card seg-card"><div class="card-head"><div><h2>Cotizaciones sin respuesta <span class="seg-n">' + p.length + '</span></h2><p>Enviadas hace más de 2 días. Escribiles para seguir la venta.</p></div><div class="spacer"></div><a class="btn-sm btn-2" href="#cotizador">Ver cotizador</a></div><div class="list">' + p.map((c) => '<div class="item"><div class="grow"><span class="strong">' + esc(c.name) + '</span><div class="sub-t">' + esc(c.f) + ' · ' + esc(c.resumen || '') + '</div></div>' + (c.phone ? '<a class="btn-sm btn-wa" target="_blank" rel="noopener" href="' + A.waLink(c.phone, 'Hola ' + A.first(c.name || '') + '! ¿Pudiste ver la cotización que te pasé? Cualquier duda te ayudo 🙌') + '">Escribir</a>' : '') + '</div>').join('') + '</div></div>';
-    const t = A.ui.segTab || 'hoy'; if (t !== 'hoy' && t !== 'consultas') return html; return html.replace('<div class="seg-body">', '<div class="seg-body">' + card).replace('Hoy no hay nada pendiente. 🎉', 'Nada más pendiente para hoy.'); };
+    return html.replace('<div class="seg-body">', '<div class="seg-body">' + card).replace('Hoy no hay nada pendiente. 🎉', 'Nada más pendiente para hoy.'); };
 })();
