@@ -8,13 +8,13 @@
 (function () {
   'use strict';
   const A = window.ICA; const { esc } = A; const KEY = 'iclub-espacio';
-  const MODS = [['cotizador', 'Cotizador'], ['vender', 'Registrar venta'], ['ventas', 'Registro de ventas'], ['clientes', 'Clientes'], ['seguimiento', 'Seguimiento'], ['ahorro', 'Plan de ahorro'], ['inventario', 'Inventario'], ['capital', 'Capital disponible'], ['fondos', 'Fondos de gastos'], ['finanzas', 'Finanzas'], ['caja', 'Cierre de caja'], ['catalogo', 'Catálogo de la página'], ['estadisticas', 'Estadísticas'], ['referidos', 'Referidos'], ['inversores', 'Inversores']];
+  const MODS = [['plata', 'Mi plata (sueldo y gastos)'], ['cotizador', 'Cotizador'], ['vender', 'Registrar venta'], ['ventas', 'Registro de ventas'], ['clientes', 'Clientes'], ['seguimiento', 'Seguimiento'], ['ahorro', 'Plan de ahorro'], ['inventario', 'Inventario'], ['capital', 'Capital disponible'], ['fondos', 'Fondos de gastos'], ['finanzas', 'Finanzas'], ['caja', 'Cierre de caja'], ['catalogo', 'Catálogo de la página'], ['estadisticas', 'Estadísticas'], ['referidos', 'Referidos'], ['inversores', 'Inversores']];
   /* La página web, los referidos y los inversores son de iCLUB: los otros espacios no los tienen. */
   const SOLO_ICLUB = ['catalogo', 'estadisticas', 'referidos', 'inversores'];
-  const DEF_NUEVO = ['cotizador', 'vender', 'ventas', 'clientes', 'seguimiento', 'inventario', 'capital', 'fondos', 'finanzas', 'caja'];
+  const DEF_NUEVO = ['plata', 'cotizador', 'vender', 'ventas', 'clientes', 'seguimiento', 'inventario', 'capital', 'fondos', 'finanzas', 'caja'];
   const SHARED = ['settings', 'bitacora', 'espacios'];
   const RUTA = { cliente: 'clientes' };
-  const W2R = { kpis: 'clientes', calendario: 'clientes', atrasados: 'clientes', proximos: 'clientes', clientesW: 'clientes', ventasMes: 'ventas', tortaTipos: 'ventas', topRef: 'referidos', actividad: 'referidos', stock: 'inventario', stockValor: 'inventario', interesados: 'estadisticas', visitas: 'estadisticas', consultas: 'catalogo', inversoresW: 'inversores', caja: 'caja', flujo: 'finanzas', equipos: 'finanzas', flujoMes: 'finanzas', graficoMeses: 'finanzas', ahorros: 'ahorro', capital: 'capital', recordatorios: 'seguimiento', oportunidades: 'seguimiento', seguimientoHoy: 'seguimiento' };
+  const W2R = { kpis: 'clientes', calendario: 'clientes', atrasados: 'clientes', proximos: 'clientes', clientesW: 'clientes', ventasMes: 'ventas', tortaTipos: 'ventas', topRef: 'referidos', actividad: 'referidos', stock: 'inventario', stockValor: 'inventario', interesados: 'estadisticas', visitas: 'estadisticas', consultas: 'catalogo', inversoresW: 'inversores', caja: 'caja', flujo: 'finanzas', equipos: 'finanzas', flujoMes: 'finanzas', graficoMeses: 'finanzas', ahorros: 'ahorro', capital: 'capital', recordatorios: 'seguimiento', oportunidades: 'seguimiento', seguimientoHoy: 'seguimiento', plataMes: 'plata' };
 
   let root = null, esAdmin = false;
   const meta = (r) => { const e = (r && r.espacios) || {}, list = (Array.isArray(e.list) ? e.list : []).filter((x) => x && x.id); if (!list.some((x) => x.id === 'iclub')) list.unshift({ id: 'iclub', name: 'iCLUB', mods: null }); return { list, data: e.data || {} }; };
@@ -38,7 +38,8 @@
   const ac0 = A.autoComisionTodas; if (ac0) A.autoComisionTodas = () => (cur() === 'iclub' ? ac0() : Promise.resolve());
 
   /* ---------- Módulos: qué secciones usa cada espacio ---------- */
-  const modsDe = (e) => { if (!e) return null; if (e.id === 'iclub') return Array.isArray(e.mods) ? e.mods : null; return (Array.isArray(e.mods) ? e.mods : DEF_NUEVO).filter((m) => !SOLO_ICLUB.includes(m)); };
+  /* "Mi plata" es nueva: los espacios creados antes la tienen activada; en iCLUB solo si la tildás en Módulos. */
+  const modsDe = (e) => { if (!e) return null; if (e.id === 'iclub') return Array.isArray(e.mods) ? e.mods : MODS.map((m) => m[0]).filter((m) => m !== 'plata'); const l = (Array.isArray(e.mods) ? e.mods : DEF_NUEVO).filter((m) => !SOLO_ICLUB.includes(m)); return !e.modsV && !l.includes('plata') ? ['plata'].concat(l) : l; };
   A.moduloOk = (route) => { const r = RUTA[route] || route; if (!MODS.some((m) => m[0] === r)) return true; const e = A.espacio(), mods = modsDe(e); if (e && e.id !== 'iclub' && SOLO_ICLUB.includes(r)) return false; return !mods || mods.includes(r); };
   const ra0 = A.routeAllowed; if (ra0) A.routeAllowed = (route) => ra0(route) && A.moduloOk(route);
   const wa0 = A.widgetAllowed; A.widgetAllowed = (k) => (!wa0 || wa0(k)) && (!W2R[k] || A.moduloOk(W2R[k]));
@@ -60,7 +61,7 @@
   A.espaciosModal = () => { const list = A.espacios(), act = cur();
     A.modal('Tus espacios', '<p class="small muted">Cada espacio tiene sus datos por separado y empieza en cero. Tocá uno para entrar.</p><div class="esp-list">' + list.map((e) => '<div class="esp-it' + (e.id === act ? ' on' : '') + '"><button type="button" class="esp-go" data-act="esp-go" data-id="' + esc(e.id) + '"><b>' + esc(e.name) + '</b><small>' + esc(contar(e)) + '</small>' + (e.id === act ? '<span class="chip good">Estás acá</span>' : '') + '</button><button type="button" class="btn-2 btn-sm" data-act="esp-edit" data-id="' + esc(e.id) + '">Módulos</button></div>').join('') + '</div>' +
       '<button type="button" class="btn-brand" data-act="esp-new" style="width:100%;margin-top:12px">+ Nuevo espacio' + (list.length === 1 ? ' (ej. León)' : '') + '</button>', { noFocus: true }); };
-  const modsForm = (e, nuevo) => { const sel = nuevo ? DEF_NUEVO : (modsDe(e) || MODS.map((m) => m[0])), solo = !nuevo && e.id === 'iclub';
+  const modsForm = (e, nuevo) => { const sel = nuevo ? DEF_NUEVO : modsDe(e), solo = !nuevo && e.id === 'iclub';
     return '<form id="espForm" data-id="' + esc(nuevo ? '' : e.id) + '"><label class="f">Nombre<input name="name" value="' + esc(nuevo ? (A.espacios().some((x) => /le[oó]n/i.test(x.name)) ? '' : 'León') : e.name) + '" required maxlength="30" placeholder="Ej: León"></label>' +
       '<p class="small strong" style="margin:12px 0 6px">Qué secciones usa</p><div class="esp-mods">' + MODS.filter((m) => solo || !SOLO_ICLUB.includes(m[0])).map((m) => '<label class="check"><input type="checkbox" name="m" value="' + m[0] + '"' + (sel.includes(m[0]) ? ' checked' : '') + '> ' + esc(m[1]) + '</label>').join('') + '</div>' +
       '<p class="small muted">Inicio, Ajustes y Respaldo están siempre.' + (solo ? '' : ' Página web, referidos e inversores son solo de iCLUB.') + '</p><div class="row-flex" style="margin-top:12px"><button class="btn-good">' + (nuevo ? 'Crear y entrar' : 'Guardar') + '</button>' + (!nuevo && e.id !== 'iclub' ? '<button type="button" class="btn-2 bad" data-act="esp-del" data-id="' + esc(e.id) + '">Borrar espacio</button>' : '') + '</div></form>'; };
@@ -74,6 +75,6 @@
   document.addEventListener('submit', (ev) => { const f = ev.target; if (f.id !== 'espForm') return; ev.preventDefault(); const name = f.elements.name.value.trim(), mods = [...f.querySelectorAll('input[name=m]:checked')].map((x) => x.value), id = f.dataset.id;
     if (!name) return; if (!mods.length) { A.toast('Elegí al menos una sección.', true); return; }
     if (!id) { const nid = name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'espacio', taken = new Set(A.espacios().map((x) => x.id)); let fin = nid, n = 2; while (taken.has(fin)) fin = nid + '-' + n++;
-      guardarMeta((m) => { m.list.push({ id: fin, name, mods, creado: new Date().toISOString() }); m.data[fin] = { clients: {}, ventas: [], inventory: [] }; return fin; }, 'Espacio creado: ' + name, 'Listo: estás en ' + name + '.'); }
-    else guardarMeta((m) => { const e = m.list.find((x) => x.id === id); if (e) { e.name = name; e.mods = id === 'iclub' && mods.length === MODS.length ? null : mods; } return null; }, 'Módulos de ' + name + ' actualizados', 'Guardado.'); });
+      guardarMeta((m) => { m.list.push({ id: fin, name, mods, modsV: 2, creado: new Date().toISOString() }); m.data[fin] = { clients: {}, ventas: [], inventory: [] }; return fin; }, 'Espacio creado: ' + name, 'Listo: estás en ' + name + '.'); }
+    else guardarMeta((m) => { const e = m.list.find((x) => x.id === id); if (e) { e.name = name; e.mods = id === 'iclub' && mods.length === MODS.length - 1 && !mods.includes('plata') ? null : mods; e.modsV = 2; } return null; }, 'Módulos de ' + name + ' actualizados', 'Guardado.'); });
 })();

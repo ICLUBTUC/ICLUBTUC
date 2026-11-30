@@ -1,25 +1,8 @@
-CAMBIOS PARA SUBIR A GITHUB — Partes 1, 2, 3 y 4 (29-11-2026)
-Subí todo el contenido de esta carpeta a la raíz del repo y aceptá reemplazar. No hace falta SQL.
+CAMBIOS PARA SUBIR A GITHUB — Mi plata (29-11-2026)
+Subí todo a la raíz del repo y aceptá reemplazar. No hace falta SQL.
 
-admin-capital.js
-admin-cotizador.js
+admin-plata.js (nuevo)
 admin-espacios.js
-admin-events.js
-admin-extra.js
-admin-fondos.js
-admin-menu.js
-admin-seguimiento.js
-admin-stock.js
-admin-views.js
-collection-plan.js
 gestion.html
 iclub-app.css
-iclub-docs.js
-tests/e2e-cotizador.cjs
-tests/e2e-ficha.cjs
-tests/e2e-flujos.cjs
-tests/e2e-fondos.cjs
-tests/e2e-parte1.cjs
-tests/e2e-parte234.cjs
-tests/e2e-usuarios.cjs
-tests/package.json
+tests/e2e-plata.cjs
