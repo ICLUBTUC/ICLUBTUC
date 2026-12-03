@@ -95,7 +95,7 @@
     const devueltas = (db.ventas || []).filter((s) => s.devolucion && s.devolucion.f && monthKey(parseDate(s.devolucion.f) || new Date(0)) === month);
     const ofMonth = ventas.filter((x) => monthKey(x.dt) === month).map((x) => x.s);
     const sum = (arr, f) => r2(arr.reduce((a, x) => a + (Number(f(x)) || 0), 0));
-    const pagos = []; for (const [phone, c] of Object.entries(db.clients || {})) for (const m of c.movs || []) if (m.tipo === 'Pago' && m.met !== 'Plan canje') { const dt = parseDate(m.f); if (dt) pagos.push({ phone, m, dt }); }
+    const pagos = []; for (const [phone, c] of Object.entries(db.clients || {})) for (const m of c.movs || []) if (m.tipo === 'Pago' && m.met !== 'Plan canje' && m.met !== 'Plan de ahorro') { const dt = parseDate(m.f); if (dt) pagos.push({ phone, m, dt }); }
     const gastos = (db.gastos || []).map((g) => ({ g, dt: parseDate(g.f) })).filter((x) => x.dt);
     const gastosMes = gastos.filter((x) => monthKey(x.dt) === month);
     const k = {

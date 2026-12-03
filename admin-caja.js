@@ -29,6 +29,7 @@
     const out = { cobros: 0, n: 0, efectivo: 0, transferencia: 0, mp: 0, tarjeta: 0, otros: 0, porCobrador: {}, reintegros: { efectivo: 0, transferencia: 0 }, gastos: { efectivo: 0, transferencia: 0, otros: 0, total: 0, lista: [] }, ajustes: { efectivo: 0, transferencia: 0, lista: [] }, detalle: [] };
     for (const [phone, c] of Object.entries(A.db.clients || {})) for (const m of c.movs || []) {
       if (!inR(m.f, r)) continue;
+      if (m.tipo === 'Pago' && m.met === 'Plan de ahorro') continue; /* ya entró en caja con cada aporte */
       if (m.tipo === 'Pago') {
         const imp = Number(m.imp) || 0, med = medioOf(m); out.cobros += imp; out.n++;
         if (med === 'Combinado') { out.efectivo += Number(m.efec) || 0; out.transferencia += Number(m.transf) || 0; } else if (med === 'Efectivo') out.efectivo += imp; else if (med === 'Transferencia') out.transferencia += imp; else if (med === 'Mercado Pago') out.mp += imp; else if (med === 'Tarjeta') out.tarjeta += imp; else out.otros += imp;
@@ -36,6 +37,9 @@
         out.detalle.push({ f: m.f, cliente: c.name || phone, doc: m.doc || '', medio: med, by: m.by || '', imp });
       } else if (m.tipo === 'Reintegro') { const v = Math.abs(Number(m.imp) || 0); if (/transf/i.test(m.met || '')) out.reintegros.transferencia += v; else out.reintegros.efectivo += v; }
     }
+    /* Plan de ahorro: cada aporte en plata es un cobro; la devolución de un plan cancelado, un reintegro. */
+    for (const p of A.db.ahorros || []) { for (const ap of p.aportes || []) { if (ap.tipo === 'canje' || !inR(ap.f, r)) continue; const imp = Number(ap.ars) || 0, med = medioOf({ met: ap.medio || 'Efectivo' }); out.cobros += imp; out.n++; if (med === 'Efectivo') out.efectivo += imp; else if (med === 'Transferencia') out.transferencia += imp; else if (med === 'Mercado Pago') out.mp += imp; else out.otros += imp; const who = ap.by || 'Sin indicar'; out.porCobrador[who] = M.r2((out.porCobrador[who] || 0) + imp); out.detalle.push({ f: ap.f, cliente: (p.name || '') + ' (plan de ahorro)', doc: 'Aporte', medio: med, by: ap.by || '', imp }); }
+      const cx = p.cancel; if (cx && cx.modo === 'devolucion' && Number(cx.devArs) > 0 && inR(cx.f, r)) { if (/transf|mercado/i.test(cx.medio || '')) out.reintegros.transferencia += Number(cx.devArs); else out.reintegros.efectivo += Number(cx.devArs); } }
     for (const g of A.db.gastos || []) { if (!inR(g.f, r)) continue; const v = Number(g.monto) || 0, w = String(g.wallet || 'ARS-Efectivo'); out.gastos.total += v; if (/USD/.test(w)) out.gastos.otros += v; else if (/Transf/i.test(w)) out.gastos.transferencia += v; else out.gastos.efectivo += v; out.gastos.lista.push(g); }
     for (const x of A.db.cashEntries || []) { const d = x.at ? sod(new Date(x.at)) : null; if (!d || d < r.from || d > r.to || /^Cobros \/ gastos registrados$/.test(x.reason || '') || /^Reintegro por devolución/.test(x.reason || '') || /^Saldo inicial/i.test(x.reason || '')) continue; if (x.wallet === 'ARS-Efectivo') out.ajustes.efectivo += Number(x.amount) || 0; else if (x.wallet === 'ARS-Transferencia') out.ajustes.transferencia += Number(x.amount) || 0; out.ajustes.lista.push(x); }
     ['cobros', 'efectivo', 'transferencia', 'mp', 'tarjeta', 'otros'].forEach((k) => { out[k] = M.r2(out[k]); });

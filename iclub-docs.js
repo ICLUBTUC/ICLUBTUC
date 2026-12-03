@@ -399,5 +399,36 @@ const proxTxt = (q) => { const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const
     return d.finish(d.B.name + ' Plan de ahorro ' + (p.name || '') + '.pdf');
   }
 
-  root.ICLUBDocs = { ahorroAporte, ahorroPlan, chequeo, garantia, setRefs, refInfo, cierre, refCode, forMov, cuenta, pago, compra, simple, money };
+  /* Constancia de entrega del plan de ahorro: unidad, lo que pagó con el plan, el saldo y la garantía. */
+  function ahorroEntrega(db, x) {
+    const p = x.p, e = p.entrega || {}, u = e.unidad || {}, d = setup(db, 'Entrega · Plan de ahorro', e.invoice || p.name || '', e.f || '');
+    const apArs = r2((x.aportes || []).reduce((s, y) => s + y.ars, 0));
+    d.hero('Entregamos tu ' + (u.name || p.equipo || 'equipo'), e.precioArs || apArs, 'Pagaste ' + money(apArs) + ' con el plan (' + usdF(e.aportadoUsd || 0) + ')' + (e.saldoArs > 0.5 ? ' · saldo ' + money(e.saldoArs) : ''), 'Entregado', 'good');
+    const det = [['Modelo', u.name || p.equipo || ''], ['Detalle', u.spec || ''], ['Color', u.color || p.color || ''], ['IMEI / serie', u.imei || u.serie || ''], ['N° de motor', u.motor || ''], ['N° de chasis', u.chasis || ''], ['Dominio', u.dominio || '']];
+    d.boxes([{ title: 'Cliente', rows: ahorroRows(x) }, { title: 'Unidad entregada', rows: det }]);
+    d.boxes([{ title: 'Cómo se pagó', rows: [['Aportes en pesos', money(e.planArs || 0)], ['Equipos en canje', e.canjeArs ? money(e.canjeArs) : ''], ['Bonificación', e.bonif ? '− ' + money(e.bonif) : ''], ['Gastos de entrega', e.gastos ? money(e.gastos) + (e.gastosDet ? ' (' + e.gastosDet + ')' : '') : ''], ['Saldo', e.saldoArs > 0.5 ? money(e.saldoArs) + (e.fin ? ' en ' + e.fin.n + ' cuotas de ' + money(e.fin.cuota) : ' · ' + (e.metodo || 'pagado')) : 'Sin saldo']] },
+      { title: 'Entrega', rows: [['Fecha', e.f || ''], ['Comprobante', e.invoice || ''], ['Entregó', e.by || ''], ['Plan', usdF(p.usd) + ' en ' + (p.pagos || p.meses || '') + ' pagos']] }]);
+    d.totals([Object.assign(['Precio final', money(e.precioArs || 0)], { strong: true }), ['Pagado con el plan', money(apArs + (e.canjeArs ? 0 : 0))], ['Saldo', money(e.saldoArs || 0)]]);
+    if (x.cond && x.cond.entrega) d.paragraph(x.cond.entrega, 8.8, C.ink);
+    d.paragraph('La garantía corre desde la fecha de entrega. Guardá este comprobante.', 8.8, C.muted);
+    d.ensure(30); d.y += 14; const doc = d.doc, L = 16, Wd = 210; doc.setDrawColor(150, 160, 175); doc.setLineWidth(0.3); doc.line(L, d.y, L + 70, d.y); doc.line(Wd - L - 70, d.y, Wd - L, d.y);
+    doc.setFont('ICLUB', 'normal'); doc.setFontSize(8); doc.setTextColor(110, 120, 135); doc.text('Recibí conforme · ' + (p.name || ''), L, d.y + 5); doc.text('Por ' + d.B.name, Wd - L, d.y + 5, { align: 'right' }); d.y += 10;
+    d.stamp('ENTREGADO', (e.f || '') + (e.by ? '\nENTREGÓ: ' + String(e.by).toUpperCase() : ''));
+    d.foot = 'Plan de ahorro en dólares. Los aportes figuran con los pesos que entraron.';
+    return d.finish(d.B.name + ' Entrega plan de ahorro ' + (p.name || '') + '.pdf');
+  }
+  /* Constancia de cancelación: lo aportado, la penalidad (si hubo) y cuánto se devolvió o quedó a favor. */
+  function ahorroCancelacion(db, x) {
+    const p = x.p, c = p.cancel || {}, d = setup(db, 'Cancelación · Plan de ahorro', p.name || '', c.f || '');
+    const apArs = r2((x.aportes || []).reduce((s, y) => s + y.ars, 0)), saldo = c.modo === 'saldo';
+    d.hero(saldo ? 'Te queda a favor' : 'Te devolvimos', c.devArs || 0, (c.devUsd ? usdF(c.devUsd) + ' · ' : '') + 'aportaste ' + money(apArs) + ' (' + usdF(x.k.aportado) + ')', saldo ? 'Saldo a favor' : 'Devuelto', saldo ? 'warn' : 'good');
+    d.boxes([{ title: 'Cliente', rows: ahorroRows(x) }, { title: 'Cancelación', rows: [['Fecha', c.f || ''], ['Plan', (p.equipo || '') + ' · ' + usdF(p.usd)], ['Aportado', money(apArs) + ' (' + usdF(x.k.aportado) + ')'], ['Penalidad', c.penPct ? c.penPct + '%' : 'Sin penalidad'], [saldo ? 'Queda a favor' : 'Devuelto', money(c.devArs || 0)], ['Forma', saldo ? 'Para usar en otra compra' : (c.medio || '')], ['Registró', c.by || '']] }]);
+    if (c.nota) { d.section('Notas'); d.paragraph(c.nota, 9, C.ink); }
+    if (saldo) d.paragraph('El saldo a favor se usa en cualquier compra en ' + d.B.name + '. Presentá este comprobante.', 9, C.ink);
+    d.ensure(30); d.y += 14; const doc = d.doc, L = 16, Wd = 210; doc.setDrawColor(150, 160, 175); doc.setLineWidth(0.3); doc.line(L, d.y, L + 70, d.y); doc.line(Wd - L - 70, d.y, Wd - L, d.y);
+    doc.setFont('ICLUB', 'normal'); doc.setFontSize(8); doc.setTextColor(110, 120, 135); doc.text('Conforme · ' + (p.name || ''), L, d.y + 5); doc.text('Por ' + d.B.name, Wd - L, d.y + 5, { align: 'right' }); d.y += 10;
+    d.foot = 'Plan de ahorro cancelado.';
+    return d.finish(d.B.name + ' Cancelacion plan de ahorro ' + (p.name || '') + '.pdf');
+  }
+  root.ICLUBDocs = { ahorroEntrega, ahorroCancelacion, ahorroAporte, ahorroPlan, chequeo, garantia, setRefs, refInfo, cierre, refCode, forMov, cuenta, pago, compra, simple, money };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -26,7 +26,7 @@
     const c = cap(); if (!c) return null;
     const ev = [], add = (cuenta, amount, x) => { if (!amount) return; ev.push(Object.assign({ cuenta, amount: M.r2(amount) }, x)); };
     for (const [phone, cl] of Object.entries(A.db.clients || {})) for (const m of cl.movs || []) {
-      if (m.tipo !== 'Pago' && m.tipo !== 'Reintegro') continue; if (/plan canje|tarjeta pendiente/i.test(m.met || '')) continue; if (!despues(c, m)) continue;
+      if (m.tipo !== 'Pago' && m.tipo !== 'Reintegro') continue; if (/plan canje|plan de ahorro|tarjeta pendiente/i.test(m.met || '')) continue; /* lo del plan de ahorro ya entró con cada aporte */ if (!despues(c, m)) continue;
       const base = { at: m.at, f: m.f, kind: m.tipo === 'Pago' ? 'cobro' : 'reintegro', nota: (m.tipo === 'Pago' ? 'Cobro ' : 'Reintegro ') + (cl.name || phone) + (m.doc ? ' · ' + m.doc : ''), phone };
       if (m.efec != null) { add(m.cuentaEf || cuentaDe(c, 'Efectivo'), Number(m.efec) || 0, base); add(m.cuenta || cuentaDe(c, 'Transferencia'), Number(m.transf) || 0, base); }
       else add(m.cuenta || cuentaDe(c, m.met), Number(m.imp) || 0, base);
@@ -38,7 +38,9 @@
       if (acc.cur === 'USD' && !usd) v = v / rate(); if (acc.cur !== 'USD' && usd) v = v * rate();
       add(cu, -v, { at: g.at, f: g.f, kind: 'gasto', nota: 'Gasto · ' + (g.concepto || '') + (g.cat ? ' (' + g.cat + ')' : '') });
     }
-    for (const p of A.db.ahorros || []) for (const a of p.aportes || []) { if (!despues(c, a) || a.tipo === 'canje') continue; /* un equipo no es plata: va al stock */ add(a.cuenta || cuentaDe(c, 'Efectivo'), Number(a.ars) || 0, { at: a.at, f: a.f, kind: 'cobro', nota: 'Aporte plan de ahorro · ' + p.name, by: a.by }); }
+    for (const p of A.db.ahorros || []) { for (const a of p.aportes || []) { if (!despues(c, a) || a.tipo === 'canje') continue; /* un equipo no es plata: va al stock */ add(a.cuenta || cuentaDe(c, a.medio || 'Efectivo'), Number(a.ars) || 0, { at: a.at, f: a.f, kind: 'cobro', nota: 'Aporte plan de ahorro · ' + p.name, by: a.by }); }
+      /* Plan cancelado: la devolución sale de la cuenta elegida (si quedó como saldo a favor, no sale nada). */
+      const cx = p.cancel; if (cx && cx.modo === 'devolucion' && Number(cx.devArs) > 0 && despues(c, cx)) add(cx.cuenta || cuentaDe(c, cx.medio || 'Efectivo'), -Number(cx.devArs), { at: cx.at, f: cx.f, kind: 'reintegro', nota: 'Devolución plan de ahorro · ' + p.name, by: cx.by }); }
     for (const dd of c.deudas || []) {
       if (dd.cuenta) add(dd.cuenta, Number(dd.monto) || 0, { at: dd.at, f: dd.f, kind: 'prestamo', nota: 'Préstamo de ' + dd.de + (dd.nota ? ' · ' + dd.nota : ''), id: dd.id, deuda: true });
       for (const pg of dd.pagos || []) add(pg.cuenta, -(Number(pg.monto) || 0), { at: pg.at, f: pg.f, kind: 'devolucion', nota: 'Devolución a ' + dd.de, deuda: true });

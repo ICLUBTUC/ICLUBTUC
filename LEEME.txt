@@ -1,0 +1,16 @@
+ACTUALIZACIÓN (02-12-2026) — solo lo que cambió desde tu última subida (29-11)
+Subí estos archivos a la raíz del repo y aceptá reemplazar. No hace falta SQL.
+
+admin-ahorro-cierre.js
+admin-ahorro-plan.js
+admin-ahorro.js
+admin-caja.js
+admin-capital.js
+admin-cotizador.js
+admin-dash.js
+admin-fin.js
+finance-reports.js
+gestion.html
+iclub-app.css
+iclub-docs.js
+iclub-metrics.js
