@@ -4,7 +4,7 @@
   'use strict';
   const A = window.ICA, M = window.ICLUBMetrics; const { esc } = A;
   const rate = () => A.rate();
-  const disponibles = () => (A.db.inventory || []).filter((it) => Number(it.stock) > 0 && it.id !== A.pos.item && !A.esCelular(it));
+  const disponibles = () => (A.db.inventory || []).filter((it) => Number(it.stock) > 0 && it.id !== A.pos.item && (/^accesorios$/i.test(it.cat || '') || !A.esCelular(it)));
   const costoArs = (it) => (Number(it.costo) || 0) * (it.moneda === 'ARS' ? 1 : rate());
   A.regalosCosto = () => M.r2((A.pos.regalos || []).reduce((s, r) => { const it = A.db.inventory.find((x) => x.id === r.id); return s + (it ? costoArs(it) * r.qty : 0); }, 0));
   A.regalosBox = () => { const l = A.pos.regalos || [], d = disponibles();
