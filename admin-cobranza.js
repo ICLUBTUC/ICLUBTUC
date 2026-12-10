@@ -46,18 +46,18 @@
   A.scoreChip = (sc) => (sc ? chip(sc.score == null ? 'Sin historial' : sc.label + ' · ' + sc.score, sc.tone) : '');
 
   /* ===================== RECORDATORIOS ===================== */
-  const remCfg = () => Object.assign({ dias: 1, nuevos: true, texto: 'Hola {nombre}! Te recordamos que {cuando} vence tu cuota {cuota} de {producto}: {importe}. Si ya la pagaste, ignorá este mensaje. ¡Gracias! ICLUB' }, (A.db.settings && A.db.settings.recordatorios) || {});
+  const remCfg = () => Object.assign({ dias: 1, nuevos: true, buenos: true, texto: 'Hola {nombre}! Te recordamos que {cuando} vence tu cuota {cuota} de {producto}: {importe}. Si ya la pagaste, ignorá este mensaje. ¡Gracias! ICLUB' }, (A.db.settings && A.db.settings.recordatorios) || {});
   A.remCfg = remCfg;
   const cuando = (due, today) => { const d = Math.round((due - today) / DAY); return d === 0 ? 'hoy' : d === 1 ? 'mañana' : 'el ' + due.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric' }); };
   A.reminders = (today) => {
     today = sod(today || new Date()); const cfg = remCfg(), lim = new Date(today.getTime() + Math.max(0, Number(cfg.dias) || 0) * DAY), sent = panel().recordados || {}, out = [];
     for (const [phone, c] of Object.entries(A.db.clients || {})) {
       if (c.noRecordar || c.blocked === true || c.blocked === 'true') continue;
-      const sc = A.score(phone, today); if (sc.label === 'Excelente' || sc.label === 'Bueno') continue; if (sc.score == null && !cfg.nuevos) continue;
+      const sc = A.score(phone, today); if (!cfg.buenos && (sc.label === 'Excelente' || sc.label === 'Bueno')) continue; if (sc.score == null && !cfg.nuevos) continue;
       if ((c.movs || []).some((m) => m.tipo === 'Pago' && m.f === fmt(today))) continue;
       const items = [];
       plans(c).forEach((pm) => { const pc = P._planCalc(c, pm); pc.cuotas.forEach((q) => {
-        if (q.done || !q.dt || q.paid > 0.005) return; const due = sod(q.dt); if (due < today || due > lim) return;
+        if (q.done || !q.dt || q.req - q.paid < 0.5) return; const due = sod(q.dt); if (due < today || due > lim) return;
         const key = phone + '|' + pm.doc + '|' + q.n; if (sent[key]) return; items.push({ key, pm, q, n: pc.n, falta: M.r2(q.req - q.paid), due });
       }); });
       if (items.length) out.push({ phone, c, sc, items, due: Math.min(...items.map((i) => +i.due)) });
@@ -79,7 +79,7 @@
   A.remSkip = (phone) => { const r = A.reminders().find((x) => x.phone === phone); if (r) mark('recordados', r.items.map((i) => i.key), { how: 'no enviado' }); };
   function wRecordatorios() {
     const list = A.reminders(), today = sod(new Date());
-    return '<div class="card-head" style="margin-bottom:6px"><h2>Recordatorios de hoy</h2><div class="spacer"></div><a class="small" href="#ajustes">Ajustar</a></div><p class="tiny muted" style="margin:0 0 8px">Un solo aviso amable por cuota, antes de que venza. No incluye a los que pagan a tiempo.</p><div class="list">' +
+    return '<div class="card-head" style="margin-bottom:6px"><h2>Avisos de cobro</h2><div class="spacer"></div><a class="small" href="#ajustes">Ajustar</a></div><p class="tiny muted" style="margin:0 0 8px">Cuotas que vencen ' + (Number(remCfg().dias) === 0 ? 'hoy' : Number(remCfg().dias) === 1 ? 'hoy o mañana' : 'hoy o en los próximos ' + remCfg().dias + ' días') + '. Tocá Enviar y se abre WhatsApp con el mensaje listo (dice que si ya pagó, lo ignore).</p><div class="list">' +
       (list.length ? list.map((r) => '<div class="item"><div class="grow"><a class="strong" style="color:inherit;text-decoration:none" href="#cliente/' + encodeURIComponent(r.phone) + '">' + esc(r.c.name || r.phone) + '</a> ' + A.scoreChip(r.sc) + '<div class="sub-t">' + esc(cuando(r.items[0].due, today)) + ' · ' + r.items.map((i) => 'cuota ' + i.q.n + '/' + i.n).join(', ') + ' · ' + esc(productOf(r.items[0].pm)) + '</div></div><b>' + ars(r.items.reduce((a, i) => a + i.falta, 0)) + '</b><button class="btn-sm btn-wa" data-act="rem-send" data-phone="' + esc(r.phone) + '">Enviar</button><button class="btn-sm btn-2" data-act="rem-skip" data-phone="' + esc(r.phone) + '" title="No mandar este aviso">No</button></div>').join('') : '<div class="empty" style="padding:14px 6px">Hoy no hay recordatorios para mandar.</div>') + '</div>';
   }
 
@@ -129,13 +129,14 @@
   A.cobranzaSettings = () => {
     const r = remCfg(), o = opCfg();
     return '<div class="card"><div class="card-head"><div><h2>Recordatorios y oportunidades</h2><p>Cómo y cuándo te armamos los mensajes. Vos decidís si los mandás.</p></div></div><form id="cobranzaForm" class="grid"><div class="grid g2"><label class="f">Avisar antes del vencimiento<select name="dias">' + [[0, 'El mismo día'], [1, '1 día antes'], [2, '2 días antes'], [3, '3 días antes']].map(([v, l]) => '<option value="' + v + '" ' + (Number(r.dias) === v ? 'selected' : '') + '>' + l + '</option>').join('') + '</select></label><label class="f">Ofrecer renovar cuando falten<select name="opDias">' + [[15, '15 días o menos'], [30, '30 días o menos'], [60, '60 días o menos']].map(([v, l]) => '<option value="' + v + '" ' + (Number(o.dias) === v ? 'selected' : '') + '>' + l + '</option>').join('') + '</select></label></div>' +
+      '<label class="check"><input type="checkbox" name="buenos" ' + (r.buenos !== false ? 'checked' : '') + '> Avisar también a los que pagan siempre bien</label>' +
       '<label class="check"><input type="checkbox" name="nuevos" ' + (r.nuevos ? 'checked' : '') + '> Incluir clientes nuevos (sin historial de pagos)</label>' +
       '<label class="check"><input type="checkbox" name="comisionAuto" ' + ((A.db.settings || {}).comisionAuto === false ? '' : 'checked') + '> Descontar solas las comisiones de referidores: cada pago de su referido se descuenta de su última cuota</label>' +
       '<label class="f">Mensaje del recordatorio<textarea name="texto" rows="3" maxlength="400">' + esc(r.texto) + '</textarea><small>Podés usar {nombre}, {cuando}, {cuota}, {producto} e {importe}.</small></label>' +
       '<label class="f">Mensaje para ofrecer renovar<textarea name="opTexto" rows="3" maxlength="400">' + esc(o.texto) + '</textarea><small>Podés usar {nombre}, {estado}, {producto} y {meses}.</small></label><button class="btn-good">Guardar</button></form></div>';
   };
-  A.saveCobranza = (f) => { const e = f.elements; A.saveSettings({ recordatorios: { dias: Number(e.dias.value), nuevos: e.nuevos.checked, texto: e.texto.value.trim() || remCfg().texto }, oportunidades: { dias: Number(e.opDias.value), texto: e.opTexto.value.trim() || opCfg().texto }, comisionAuto: !!(e.comisionAuto && e.comisionAuto.checked) }, 'Recordatorios guardados.'); };
+  A.saveCobranza = (f) => { const e = f.elements; A.saveSettings({ recordatorios: { dias: Number(e.dias.value), nuevos: e.nuevos.checked, buenos: e.buenos ? e.buenos.checked : true, texto: e.texto.value.trim() || remCfg().texto }, oportunidades: { dias: Number(e.opDias.value), texto: e.opTexto.value.trim() || opCfg().texto }, comisionAuto: !!(e.comisionAuto && e.comisionAuto.checked) }, 'Recordatorios guardados.'); };
 
   /* Widgets en el Inicio (aparecen solos la primera vez). */
-  if (A.registerWidget) { A.registerWidget('recordatorios', { t: 'Recordatorios de hoy', s: 6, fn: wRecordatorios }, true); A.registerWidget('oportunidades', { t: 'Oportunidades de venta', s: 6, fn: wOportunidades }, true); }
+  if (A.registerWidget) { A.registerWidget('recordatorios', { t: 'Avisos de cobro (vencen mañana)', s: 6, fn: wRecordatorios }, true); A.registerWidget('oportunidades', { t: 'Oportunidades de venta', s: 6, fn: wOportunidades }, true); }
 })();

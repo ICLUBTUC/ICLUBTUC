@@ -10,7 +10,7 @@
   const ars = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
   const usdT = (n) => 'USD ' + Math.round(Number(n) || 0).toLocaleString('es-AR');
   const ESTADOS = ['Usado premium', 'Usado', 'Nuevo sellado', 'Reacondicionado', 'Exhibición'];
-  const GARANTIAS = ['Garantía iCLUB 1 mes', 'Garantía iCLUB 3 meses', 'Garantía iCLUB 6 meses', 'Garantía oficial 1 año', 'AS IS / sin garantía'];
+  const GARANTIAS = ['Garantía iCLUB 1 mes', 'Garantía iCLUB 3 meses', 'Garantía iCLUB 6 meses', 'Garantía oficial 1 año', 'Sin garantía (no se muestra)'];
   const EST = { enviada: ['Enviada', 'brand'], respondio: ['Respondió', 'warn'], vendida: ['Vendida', 'good'], perdida: ['Perdida', 'muted'] };
   /* Recargo por cantidad de cuotas (⚙️ Recargos). Por defecto: 2 cuotas +20%, el resto +95% (el coeficiente 1,95 de siempre). */
   const DEF_REC = { 2: 20, 3: 95, 4: 95, 5: 95, 6: 95, 7: 95, 8: 95, 9: 95, 10: 95, 11: 95, 12: 95 };
@@ -33,12 +33,15 @@
     const rate = Number(q.rate) || A.rate(), recT = q.rec || A.cotCfg().rec, red = Number(q.redondeo) || 0, man = q.manual || {}, cv = A.num(q.canje && q.canje.val), canjeArs = cv > 0 ? (q.canje.cur === 'USD' ? cv * rate : cv) : 0, entrega = A.num(q.entrega) || 0, presu = A.num(q.presu) || 0;
     const planes = (q.planes || []).map(Number).filter((n) => n >= 2 && n <= 12).sort((a, b) => a - b);
     const eqs = (q.eqs || []).map((e, idx) => Object.assign({}, e, { idx })).filter((e) => String(e.modelo || '').trim() || A.num(e.costo) > 0).map((e) => {
-      const costo = A.num(e.costo) || 0, auto = r2(costo + A.cotRecargo(costo)), usd = String(e.precio || '').trim() !== '' ? r2(A.num(e.precio)) : auto, rec = r2(usd - costo), contado = Math.round(usd * rate), saldo = Math.max(0, contado - canjeArs - entrega);
+      const costo = A.num(e.costo) || 0, auto = r2(costo + A.cotRecargo(costo)), usdEq = String(e.precio || '').trim() !== '' ? r2(A.num(e.precio)) : auto, rec = r2(usdEq - costo);
+      /* Accesorios que van con el equipo (cargador original, funda, templado…): suman su precio de venta y su costo. */
+      const accL = (e.acc || []).map((a) => { const it = (A.db.inventory || []).find((x) => x.id === a.id); if (!it) return null; const q = Math.max(1, Math.round(Number(a.qty) || 1)), enU = (v) => (it.moneda === 'ARS' ? (Number(v) || 0) / rate : Number(v) || 0), vU = Number(it.venta) > 0 ? enU(it.venta) : enU(it.costo) * 2; return { id: it.id, name: it.name + (it.spec ? ' ' + it.spec : ''), qty: q, usd: r2(vU * q), costoUsd: r2(enU(it.costo) * q) }; }).filter(Boolean);
+      const accUsd = r2(accL.reduce((t, a) => t + a.usd, 0)), accCostoUsd = r2(accL.reduce((t, a) => t + a.costoUsd, 0)), usd = r2(usdEq + accUsd), contado = Math.round(usd * rate), saldo = Math.max(0, contado - canjeArs - entrega);
       const cuotas = saldo > 0 ? planes.map((n) => { const pct = Number(recT[n]) || 0, m = A.num(man[e.idx + '-' + n]); let c = saldo * (1 + pct / 100) / n; if (red) c = Math.ceil(c / red) * red; else c = Math.round(c); if (m > 0) c = m; const tot = c * n, ns = n * 4; let sm = tot / ns; sm = red ? Math.ceil(sm / Math.min(red, 500)) * Math.min(red, 500) : Math.round(sm); return { n, pct, cuota: c, total: tot, man: m > 0, ns, sem: sm }; }) : [];
       let cerca = null; if (presu > 0 && cuotas.length) cerca = cuotas.reduce((b, x) => Math.abs(x.cuota - presu) < Math.abs(b.cuota - presu) ? x : b).n;
       const principal = cerca || (cuotas.find((x) => x.n === 6) || cuotas[Math.floor((cuotas.length - 1) / 2)] || {}).n || null;
-      const costoArs = Math.round(costo * rate), pl = cuotas.find((x) => x.n === principal);
-      return Object.assign(e, { costo, auto, rec, usd, contado, saldo, cuotas, cerca, principal, costoArs, ganContado: contado - costoArs, ganFin: pl ? Math.round(pl.total + canjeArs + entrega - costoArs) : 0, reco: e.idx === Number(q.reco) });
+      const costoArs = Math.round((costo + accCostoUsd) * rate), pl = cuotas.find((x) => x.n === principal);
+      return Object.assign(e, { costo, auto, rec, usd, usdEq, accL, accUsd, contado, saldo, cuotas, cerca, principal, costoArs, ganContado: contado - costoArs, ganFin: pl ? Math.round(pl.total + canjeArs + entrega - costoArs) : 0, reco: e.idx === Number(q.reco) });
     });
     return { rate, rec: recT, canjeArs, entrega, presu, planes, eqs };
   };
@@ -48,7 +51,7 @@
   const nombreEq = (e) => [String(e.modelo || '').trim(), String(e.cap || '').trim()].filter(Boolean).join(' ');
   const batTxt = (e) => String(e.bat == null ? '' : e.bat).replace('%', '').trim();
   const biz = () => Object.assign({ wa: '', ig: '' }, (A.db.settings && A.db.settings.biz) || {});
-  const asis = (e) => /AS IS/i.test(e.gar || '');
+  const asis = (e) => /AS IS|sin garant/i.test(e.gar || '');
 
   /* ---------- Texto para WhatsApp (sin costos) ---------- */
   A.cotTexto = (q) => {
@@ -58,7 +61,8 @@
     if (k.canjeArs > 0 || k.entrega > 0) L.push('');
     k.eqs.forEach((e) => {
       L.push((e.reco ? '⭐ ' : '📱 ') + '*' + nombreEq(e) + '*' + (e.reco ? ' · _recomendado_' : ''));
-      const det = [batTxt(e) ? '🔋 ' + batTxt(e) + '%' : '', e.estado, e.gar].filter(Boolean).join(' · '); if (det) L.push(det);
+      const det = [batTxt(e) ? '🔋 ' + batTxt(e) + '%' : '', e.estado, asis(e) ? '' : e.gar].filter(Boolean).join(' · '); if (det) L.push(det);
+      if ((e.accL || []).length) L.push('➕ Incluye: ' + e.accL.map((a) => (a.qty > 1 ? a.qty + ' × ' : '') + a.name).join(', '));
       if (q.verContado !== false || !e.cuotas.length) L.push('💵 Contado: *' + usdT(e.usd) + '* (' + ars(e.contado) + ')');
       if ((k.canjeArs > 0 || k.entrega > 0) && e.saldo > 0) L.push('➡️ Saldo: *' + ars(e.saldo) + '*');
       if (e.cuotas.length) { const mc = e.cuotas.find((c) => c.n === e.principal) || e.cuotas[0];
@@ -95,7 +99,7 @@
     if (k.canjeArs > 0) { const t = 'Tomamos tu ' + (q.canje.desc || 'equipo') + ' en ' + ars(k.canjeArs); g.fillStyle = SOFT; rr(g, P, y, W - 2 * P, 92, 30); g.fill(); T(g, t, W / 2, y + 58, 34, '#248a3d', 500, 'center', W - 2 * P - 48); y += 118; }
     const foot = 352, n = k.eqs.length, gap = 26, iw0 = W - 2 * P - 88, sem = q.semanal !== false;
     if (n === 1) k.eqs[0].reco = false; /* con un solo equipo no hace falta marcar el recomendado */
-    const chips = (e) => lvl >= 2 ? [] : [batTxt(e) ? ['Batería ' + batTxt(e) + '%', INK, '#fff', LINE] : null, e.estado ? [e.estado, INK, '#fff', LINE] : null, e.gar ? [e.gar.replace('Garantía iCLUB', 'Garantía'), asis(e) ? '#c9302c' : INK, '#fff', asis(e) ? '#f3b4b2' : LINE] : null].filter(Boolean);
+    const chips = (e) => lvl >= 2 ? [] : [batTxt(e) ? ['Batería ' + batTxt(e) + '%', INK, '#fff', LINE] : null, e.estado ? [e.estado, INK, '#fff', LINE] : null, e.gar && !asis(e) ? [e.gar.replace('Garantía iCLUB', 'Garantía'), INK, '#fff', LINE] : null].concat((e.accL || []).map((a) => ['+ ' + (a.qty > 1 ? a.qty + ' ' : '') + a.name, ACC, '#fff', '#b3d4ff'])).filter(Boolean);
     const mainDe = (e) => e.cuotas.find((c) => c.n === e.principal) || e.cuotas[0];
     let lvl = 0; const otrosDe = (e) => { if (lvl >= 1) return []; const m = mainDe(e); return e.cuotas.filter((c) => c !== m).map((c) => [c.n + ' × ' + ars(c.cuota) + (sem ? '  ·  ' + c.ns + ' sem. ' + ars(c.sem) : ''), INK, '#fff', LINE]); };
     /* Título en grande: hasta 2 renglones; si es muy largo baja el tamaño (y como último recurso, 3 renglones). */
@@ -152,16 +156,23 @@
     '<label class="f cq-num">Precio USD' + inp('eqs.' + i + '.precio', e.precio, ' inputmode="decimal" placeholder="auto"') + '</label>' +
     '<button type="button" class="cq-more' + (e.det ? ' on' : '') + '" data-act="cot-det" data-i="' + i + '" title="Capacidad, batería, estado y garantía">' + (e.det ? 'Listo' : 'Detalles') + '</button>' + (q.eqs.length > 1 ? '<button type="button" class="cq-x" data-act="cot-quitar" data-i="' + i + '" title="Quitar">✕</button>' : '') + '</div>' +
     (e.det ? '<div class="cq-det"><label class="f">Capacidad' + inp('eqs.' + i + '.cap', e.cap, ' placeholder="128 GB"') + '</label><label class="f">Batería %' + inp('eqs.' + i + '.bat', e.bat, ' inputmode="numeric" placeholder="88"') + '</label><label class="f">Estado' + sel('eqs.' + i + '.estado', ESTADOS, e.estado) + '</label><label class="f">Garantía' + sel('eqs.' + i + '.gar', GARANTIAS, e.gar) + '</label></div>' : '<div class="cq-sum small muted" data-act="cot-det" data-i="' + i + '">' + esc([e.cap, batTxt(e) ? '🔋 ' + batTxt(e) + '%' : '', e.estado, e.gar].filter(Boolean).join(' · ')) + ' <u>cambiar</u></div>') +
-    '<div class="cq-out" data-out="' + i + '"></div></div>';
+    accRow(e, i) + '<div class="cq-out" data-out="' + i + '"></div></div>';
+  /* Accesorios del stock para sumar al equipo (cargador original, cable, funda, templado…). */
+  const accDisp = () => (A.db.inventory || []).filter((it) => Number(it.stock) > 0 && !it.personal && (/^accesorios$/i.test(it.cat || '') || (!(A.esCelular && A.esCelular(it)) && !/^(celulares|apple)$/i.test(it.cat || ''))));
+  const accRow = (e, i) => { const l = e.acc || [], d = accDisp().filter((it) => !l.some((a) => a.id === it.id)), inv = A.db.inventory || [];
+    return '<div class="cq-acc">' + l.map((a) => { const it = inv.find((x) => x.id === a.id); if (!it) return ''; const pv = Number(it.venta) > 0 ? A.money(it.venta, it.moneda === 'ARS' ? 'ARS' : 'USD') : 'sin precio'; return '<span class="cq-accc">' + (a.qty > 1 ? a.qty + ' × ' : '') + esc(it.name + (it.spec ? ' ' + it.spec : '')) + ' <small>' + pv + '</small><button type="button" data-act="cot-acc-del" data-i="' + i + '" data-id="' + esc(a.id) + '" aria-label="Sacar">✕</button></span>'; }).join('') +
+      (d.length ? '<select class="cq-accsel" data-acc-i="' + i + '" aria-label="Sumar un accesorio"><option value="">+ Sumar accesorio (cargador, funda, templado…)</option>' + d.map((it) => '<option value="' + esc(it.id) + '">' + esc(it.name + (it.spec ? ' ' + it.spec : '')) + ' · ' + (Number(it.venta) > 0 ? A.money(it.venta, it.moneda === 'ARS' ? 'ARS' : 'USD') : 'sin precio') + ' · quedan ' + it.stock + '</option>').join('') + '</select>' : (l.length ? '' : '<span class="tiny muted">Cargá accesorios en Inventario para sumarlos acá.</span>')) + '</div>'; };
   const panelHtml = () => { const q = draft();
     return '<div class="card cq-panel">' +
       '<div class="cq-sec"><div class="cq-h"><b>1</b> Cliente</div><div class="cq-row"><label class="f grow">Nombre' + inp('name', q.name, ' list="cotClients" autocomplete="off" placeholder="Buscá un cliente o escribí el nombre"') + '</label><label class="f cq-tel">WhatsApp' + inp('phone', q.phone, ' inputmode="tel" placeholder="381…"') + '</label></div></div>' +
       '<div class="cq-sec"><div class="cq-h"><b>2</b> Equipos <small>hasta 3 · ★ = recomendado</small></div>' + q.eqs.map((e, i) => eqRow(e, i, q)).join('') + (q.eqs.length < 3 ? '<button type="button" class="cq-add" data-act="cot-agregar">+ Comparar con otro equipo</button>' : '') + '</div>' +
-      '<div class="cq-sec"><div class="cq-h"><b>3</b> Pago</div><div class="cq-grid4"><label class="f">Dólar del día' + inp('rate', q.rate, ' inputmode="decimal"') + '</label><label class="f">Entrega efectivo $' + inp('entrega', q.entrega, ' inputmode="decimal" placeholder="0"') + '</label><label class="f">Paga por mes $' + inp('presu', q.presu, ' inputmode="decimal" placeholder="opcional"') + '</label></div>' +
-      '<div class="cq-canje"><span class="cq-lbl">🔁 Canje</span>' + inp('canje.desc', q.canje.desc, ' placeholder="¿Qué entrega? Ej: iPhone 11" aria-label="Qué entrega"') + inp('canje.val', q.canje.val, ' inputmode="decimal" placeholder="Le tomo…" aria-label="Valor de toma"') + sel('canje.cur', ['ARS', 'USD'], q.canje.cur) + '</div>' +
-      '<div class="cq-planes"><span class="small strong">Cuotas</span>' + [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => '<button type="button" data-act="cot-plan" data-n="' + n + '" class="' + (q.planes.includes(n) ? 'on' : '') + '" title="+' + esc((q.rec || {})[n]) + '%">' + n + '</button>').join('') + '<button type="button" class="cq-gear" data-act="cot-recargos" title="Recargo de cada plan y cuáles ofrecer">⚙️ Recargos</button></div>' +
-      '<label class="check cq-vercont"><input type="checkbox" data-cot="verContado"' + (q.verContado !== false ? ' checked' : '') + '> Mostrar precio de contado al cliente</label><label class="check cq-vercont"><input type="checkbox" data-cot="semanal"' + (q.semanal !== false ? ' checked' : '') + '> Ofrecer también pago semanal (cada plan × 4 semanas)</label>' +
-      '<details class="cq-opts"' + (q.opts ? ' open' : '') + '><summary>Más opciones · válida ' + esc(q.horas) + ' h · ' + esc((REDONDEOS.find((r) => r[0] === Number(q.redondeo)) || REDONDEOS[0])[1].toLowerCase()) + '</summary><div class="cq-row"><label class="f cq-num">Válida (horas)' + inp('horas', q.horas, ' inputmode="numeric"') + '</label><label class="f">Redondear cuotas<select data-cot="redondeo">' + REDONDEOS.map((r) => '<option value="' + r[0] + '"' + (Number(q.redondeo) === r[0] ? ' selected' : '') + '>' + r[1] + '</option>').join('') + '</select></label></div><p class="small muted">Saldo = contado − canje − entrega. Cuota = saldo × (1 + recargo del plan) ÷ cuotas, y se redondea para arriba. Tocá una cuota (en la lista de abajo de cada equipo) para escribir el monto a mano. Precio "auto" = costo + recargo (menos de USD 500: +50 · hasta 799: +70 · 800 o más: +90).</p></details></div>' +
+      /* Pago: a la vista solo lo que se usa siempre (adelanto y cuotas). Lo demás se abre cuando hace falta. */
+      '<div class="cq-sec"><div class="cq-h"><b>3</b> Pago</div><div class="cq-row"><label class="f cq-num">Adelanto $' + inp('entrega', q.entrega, ' inputmode="decimal" placeholder="0"') + '</label><div class="cq-planes"><span class="small strong">Cuotas</span>' + [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => '<button type="button" data-act="cot-plan" data-n="' + n + '" class="' + (q.planes.includes(n) ? 'on' : '') + '" title="+' + esc((q.rec || {})[n]) + '%">' + n + '</button>').join('') + '</div></div>' +
+      '<details class="cq-opts cq-o" data-o="canje"' + (q.oCanje || A.num(q.canje.val) > 0 ? ' open' : '') + '><summary>🔁 Le tomo un equipo (canje)' + (A.num(q.canje.val) > 0 ? ' · ' + esc(q.canje.desc || 'equipo') + ' ' + esc(q.canje.cur === 'USD' ? 'USD ' + q.canje.val : ars(A.num(q.canje.val))) : '') + '</summary><div class="cq-canje">' + inp('canje.desc', q.canje.desc, ' placeholder="¿Qué entrega? Ej: iPhone 11" aria-label="Qué entrega"') + inp('canje.val', q.canje.val, ' inputmode="decimal" placeholder="Le tomo…" aria-label="Valor de toma"') + sel('canje.cur', ['ARS', 'USD'], q.canje.cur) + '</div></details>' +
+      '<details class="cq-opts cq-o" data-o="opts"' + (q.opts ? ' open' : '') + '><summary>⚙️ Más opciones · dólar ' + esc(ars(A.num(q.rate))) + (q.semanal !== false ? ' · con semanal' : '') + (q.verContado === false ? ' · sin contado' : '') + '</summary>' +
+        '<div class="cq-grid4"><label class="f">Dólar del día' + inp('rate', q.rate, ' inputmode="decimal"') + '</label><label class="f">Puede pagar por mes $' + inp('presu', q.presu, ' inputmode="decimal" placeholder="opcional"') + '</label><label class="f cq-num">Válida (horas)' + inp('horas', q.horas, ' inputmode="numeric"') + '</label><label class="f">Redondear cuotas<select data-cot="redondeo">' + REDONDEOS.map((r) => '<option value="' + r[0] + '"' + (Number(q.redondeo) === r[0] ? ' selected' : '') + '>' + r[1] + '</option>').join('') + '</select></label></div>' +
+        '<label class="check cq-vercont"><input type="checkbox" data-cot="semanal"' + (q.semanal !== false ? ' checked' : '') + '> Mostrar pago semanal</label><label class="check cq-vercont"><input type="checkbox" data-cot="verContado"' + (q.verContado !== false ? ' checked' : '') + '> Mostrar precio de contado</label>' +
+        '<div class="row-flex" style="gap:8px;align-items:center"><button type="button" class="btn-2 btn-sm" data-act="cot-recargos">⚙️ Recargos de cada cuota</button><span class="tiny muted">Tocá una cuota de la lista para escribir el monto a mano.</span></div></details></div>' +
       '<datalist id="cotClients">' + Object.entries(A.db.clients || {}).slice(0, 600).map(([ph, c]) => '<option value="' + esc(c.name || '') + '" data-ph="' + esc(ph) + '">' + esc(ph) + '</option>').join('') + '</datalist><datalist id="cotStock">' + stock().map((x) => '<option value="' + esc(stockLbl(x)) + '">').join('') + '</datalist></div>'; };
   /* Partes que cambian al escribir (sin redibujar los campos: no se pierde el foco). */
   const actualizar = () => { const q = draft(), k = A.cotCalc(q), vc = verCostos();
@@ -205,8 +216,8 @@
     const ph = d10(c.phone), key = Object.keys(A.db.clients || {}).find((p) => ph && d10(p) === ph);
     if (key) pos.client = key; else { pos.newClient = true; pos.nc.name = c.name; pos.nc.phone = String(c.phone || '').replace(/\D/g, ''); }
     const it = e.inv && (A.db.inventory || []).find((x) => x.id === e.inv && Number(x.stock) > 0);
-    if (it) pos.item = it.id; else { pos.newProduct = true; Object.assign(pos.np, { name: nombreEq(e), cat: 'Celulares', currency: 'USD', cost: String(e.costo), price: String(e.usd), stock: 1, spec: [e.color, batTxt(e) ? batTxt(e) + '% batería' : '', e.estado].filter(Boolean).join(' · ') }); }
-    pos.cash = String(e.contado);
+    if (it) pos.item = it.id; else { pos.newProduct = true; Object.assign(pos.np, { name: nombreEq(e), cat: 'Celulares', currency: 'USD', cost: String(e.costo), price: String(e.usdEq), stock: 1, spec: [e.color, batTxt(e) ? batTxt(e) + '% batería' : '', e.estado].filter(Boolean).join(' · ') }); }
+    pos.cash = String(e.contado); pos.regalos = (e.accL || []).map((a) => ({ id: a.id, qty: a.qty }));
     if (k.canjeArs > 0) { pos.trade = true; pos.tr.model = q.canje.desc || 'Equipo en canje'; pos.tr.value = String(Math.round(k.canjeArs)); }
     const pl = forma !== 'contado' && e.cuotas.find((x) => x.n === Number(forma));
     if (pl) { pos.mode = 'financiado'; pos.adel = String(k.entrega || 0); pos.count = String(pl.n); pos.installment = String(pl.cuota); pos.freq = 'Mensual'; const d = new Date(); d.setMonth(d.getMonth() + 1); pos.firstDue = d.toISOString().slice(0, 10); }
@@ -234,12 +245,14 @@
       actualizar(); return; }
     if (el.dataset.act === 'cot-q') { ui.cotQ = el.value; clearTimeout(A._cotT); A._cotT = setTimeout(() => { A._keepScroll = true; A.render(); const s2 = A.$('.cot-buscar'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } }, 300); } });
   document.addEventListener('change', (ev) => { const el = ev.target; if (!el.dataset) return;
+    if (el.dataset.accI != null && el.value) { const q = draft(), e = q.eqs[Number(el.dataset.accI)]; if (e) { e.acc = (e.acc || []).concat([{ id: el.value, qty: 1 }]); q.manual = {}; refrescarPanel(); } return; }
     if (el.dataset.cot && el.tagName === 'SELECT' && el.closest('#cotPanel')) { const q = draft(); setPath(q, el.dataset.cot, el.dataset.cot === 'redondeo' ? Number(el.value) : el.value); if (el.dataset.cot === 'redondeo' || el.dataset.cot === 'canje.cur') q.manual = {}; if (el.dataset.cot === 'redondeo') refrescarPanel(); else actualizar(); return; }
     if (el.dataset.act === 'cot-est') { ui.cotEst = el.value; A._keepScroll = true; A.render(); }
     else if (el.dataset.act === 'cot-estado') { const id = el.dataset.id, v = el.value; A.act(async () => { const next = A.clone(A.db); next.cotizaciones = next.cotizaciones.map((c) => c.id === id ? Object.assign({}, c, { estado: v, hist: (c.hist || []).concat([{ at: new Date().toISOString(), estado: v }]) }) : c); const c = next.cotizaciones.find((x) => x.id === id); await A.saveDb(next, 'Cotización de ' + c.name + ': ' + EST[v][0]); A._keepScroll = true; A.render(); }, 'Estado: ' + EST[v][0] + '.'); } });
-  document.addEventListener('toggle', (ev) => { if (ev.target.classList && ev.target.classList.contains('cq-opts')) draft().opts = ev.target.open; }, true);
+  document.addEventListener('toggle', (ev) => { const t = ev.target; if (!t.classList || !t.classList.contains('cq-o')) return; const q = draft(); if (t.dataset.o === 'canje') q.oCanje = t.open; else q.opts = t.open; }, true);
   document.addEventListener('click', async (ev) => { const b = ev.target.closest('[data-act^="cot-"]'); if (!b || b.matches('select,input')) return; ev.preventDefault(); const act = b.dataset.act, q = draft(), i = Number(b.dataset.i);
     if (act === 'cot-agregar') { if (q.eqs.length < 3) q.eqs.push(eqVacio()); refrescarPanel(); const el = A.$('[data-cot="eqs.' + (q.eqs.length - 1) + '.modelo"]'); if (el) el.focus(); }
+    else if (act === 'cot-acc-del') { const e = q.eqs[i]; if (e) { e.acc = (e.acc || []).filter((a) => a.id !== b.dataset.id); q.manual = {}; refrescarPanel(); } }
     else if (act === 'cot-quitar') { q.eqs.splice(i, 1); q.manual = {}; if (Number(q.reco) >= q.eqs.length) q.reco = 0; refrescarPanel(); }
     else if (act === 'cot-reco') { q.reco = i; refrescarPanel(); }
     else if (act === 'cot-det') { q.eqs[i].det = !q.eqs[i].det; refrescarPanel(); }

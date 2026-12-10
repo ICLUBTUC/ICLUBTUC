@@ -211,6 +211,11 @@
       c.movs = grp ? c.movs.filter((x) => x.grp !== grp) : c.movs.filter((x, k) => k !== i);
       c.movs = c.movs.filter((x) => !(x.plan === m.doc && x.tipo === 'Nota de Crédito' && x.auto));
       const it = (s && s.inventoryId && next.inventory.find((x) => x.id === s.inventoryId)) || (m.prodName && next.inventory.find((x) => x.name === m.prodName)); if (it && m.tipo === 'Compra') it.stock = (Number(it.stock) || 0) + 1;
+      if (it && m.tipo === 'Compra') { const im = s && s.itemSnapshot && s.itemSnapshot.imei; if (im && /^\d{14,16}$/.test(String(im))) it.imeis = (it.imeis || []).filter((q) => q !== im).concat([im]); if (A.stockMove) A.stockMove(next, it, 1, 'Venta deshecha', m.doc || ''); }
+      /* Accesorios que iban con la venta (regalos o incluidos en el precio): vuelven al stock. */
+      if (s && Array.isArray(s.regalos)) s.regalos.forEach((r) => { const ri = next.inventory.find((q) => q.id === r.id); if (ri && r.qty > 0) { ri.stock = (Number(ri.stock) || 0) + r.qty; if (A.stockMove) A.stockMove(next, ri, r.qty, 'Venta deshecha', m.doc || ''); } });
+      /* Si era la entrega de un plan de ahorro, el plan vuelve a quedar activo. */
+      if (s && s.ahorro && s.ahorro.planId) { const pl = (next.ahorros || []).find((q) => q.id === s.ahorro.planId); if (pl && pl.estado === 'entregado') { pl.estado = 'activo'; delete pl.entrega; delete pl.cierre; if (A.ahHist) A.ahHist(pl, 'Plan reabierto: se deshizo la venta ' + (m.doc || '')); } }
       if (s) { next.inventory = next.inventory.filter((x) => !(x.fromSale === s.id && Number(x.stock) === 1)); next.ventas = next.ventas.filter((v) => v !== s); }
       const pagosPlan = c.movs.filter((x) => x.tipo === 'Pago' && x.plan === m.doc); if (pagosPlan.length && !confirm('Esta compra tiene ' + pagosPlan.length + ' pagos de cuotas. ¿Borrarlos también? (Cancelar = quedan como pagos a cuenta)')) pagosPlan.forEach((x) => delete x.plan); else c.movs = c.movs.filter((x) => !(x.tipo === 'Pago' && x.plan === m.doc));
       await A.saveDb(next); if (A.refs) await A.reloadRefs(); A._keepScroll = true; A.render();

@@ -390,3 +390,14 @@ body.esp-alt .side .logo span:not(.esp-name),body.esp-alt .topbar .esp-car{color
 .ah-res .sum-line{font-size:14px}
 #modal [hidden],dialog [hidden]{display:none!important}
 .ah-kcerr .kpi:not(:first-child){display:none}
+/* Capital · retiro o ingreso repartido entre cuentas */
+.cap-split{display:grid;gap:6px}.cap-sp{display:grid;grid-template-columns:minmax(0,1fr) 140px 34px;align-items:center;gap:8px;border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:6px 10px}
+.cap-sp span{display:flex;flex-direction:column;min-width:0}.cap-sp small{color:#64748b;font-size:12px}.cap-sp input{min-height:38px;text-align:right}.cap-sp em{font-style:normal;color:#64748b;font-size:13px}
+.cap-sp.neg{border-color:#fca5a5;background:#fef2f2}
+@media (max-width:480px){.cap-sp{grid-template-columns:minmax(0,1fr) 110px 30px}}
+/* Cotizador · accesorios del equipo */
+.cq-acc{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px}.cq-accc{display:inline-flex;align-items:center;gap:6px;background:#eff6ff;color:#1e3a8a;border-radius:999px;padding:4px 6px 4px 10px;font-size:13px;font-weight:600}.cq-accc small{font-weight:500;color:#3b5b9a}
+.cq-accc button{all:unset;cursor:pointer;width:20px;height:20px;border-radius:50%;text-align:center;line-height:20px;font-size:11px;background:#fff;color:#1e3a8a}
+.cq-panel select.cq-accsel{width:auto;max-width:100%;min-height:34px;font-size:13px;border-radius:999px;padding:0 10px}
+/* Compra de stock pagada con varias cuentas */
+.pg-extra{display:grid;gap:6px;margin-top:8px}.pg-row{display:grid;grid-template-columns:minmax(0,1fr) 140px auto;gap:6px;align-items:center}.pg-row select,.pg-row input{min-height:38px}.pg-add{margin-top:6px}.pg-sum{margin:6px 0 0}

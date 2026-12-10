@@ -226,7 +226,12 @@
     await A.saveDb(next, (id ? 'Producto editado: ' : 'Producto nuevo: ') + name + ' · stock ' + data.stock + (imeis.length ? ' · ' + imeis.length + ' IMEI' : '') + extra); A.closeModal(); A.render();
   }, 'Inventario actualizado.');
   A.stock = (id, d) => A.act(async () => { const next = A.clone(A.db), x = next.inventory.find((i) => i.id === id); const prev = Number(x.stock) || 0; x.stock = Math.max(0, prev + d); A.stockMove(next, x, x.stock - prev, d > 0 ? 'Ingreso manual (+1)' : 'Salida manual (−1)'); await A.saveDb(next, 'Stock de ' + x.name + ': ' + prev + ' → ' + x.stock); A.render(); });
-  A.delItem = (id) => { if (!confirm('¿Eliminar este producto del inventario? Las ventas ya registradas no cambian.')) return; A.act(async () => { const next = A.clone(A.db); next.inventory = next.inventory.filter((x) => x.id !== id); await A.saveDb(next); A.closeModal(); A.render(); }, 'Producto eliminado.'); };
+  A.delItem = (id) => { const it = A.db.inventory.find((x) => x.id === id); if (!it) return; const cps = (A.db.comprasStock || []).filter((x) => x.invId === id);
+    if (!confirm('¿Eliminar ' + it.name + ' del inventario? Las ventas ya registradas no cambian.')) return;
+    /* Si se cargó como compra, preguntar si la plata vuelve (si no, la compra sigue restando del capital). */
+    const anular = cps.length && A.compraAnular ? confirm('Este producto tiene ' + cps.length + (cps.length === 1 ? ' compra registrada' : ' compras registradas') + ' por ' + cps.map((x) => A.money(x.monto, x.cur)).join(' + ') + '.\n\n¿Anularlas también para que la plata vuelva a tus cuentas?\n(Aceptar = vuelve la plata · Cancelar = la compra queda registrada)') : false;
+    A.act(async () => { const next = A.clone(A.db); if (anular) cps.forEach((x) => A.compraAnular(next, x.id, false)); next.inventory = next.inventory.filter((x) => x.id !== id); if (it.catalogId && next.catalog && next.catalog[it.catalogId] && next.catalog[it.catalogId].fromInv === id) next.catalog[it.catalogId] = Object.assign({}, next.catalog[it.catalogId], { hidden: true });
+      await A.saveDb(next, 'Producto eliminado: ' + it.name + (anular ? ' (compra anulada)' : '')); A.closeModal(); A.render(); }, anular ? 'Producto eliminado y la plata volvió a la cuenta.' : 'Producto eliminado.'); };
 
   /* ===================== CATÁLOGO DE LA PÁGINA ===================== */
   function catalogo() {

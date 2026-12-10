@@ -8,10 +8,20 @@
   const catWeb = (cat) => ({ Apple: 'Apple', Celulares: 'Celulares', 'Smart TV': 'Smart TV', Accesorios: 'Accesorios' })[cat] || 'Accesorios';
   const enPagina = (it) => { const c = it && it.catalogId && A.db.catalog[it.catalogId]; return !!(c && !c.hidden && !c.deleted); };
   const cuentaOpts = (sel) => { const cs = A.capCuentas_ ? A.capCuentas_() : []; if (!cs.length) return ''; return '<label class="f">Salió de<select name="compraCuenta">' + cs.map((a) => '<option value="' + esc(a.id) + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.name) + (a.cur === 'USD' ? ' (USD)' : '') + '</option>').join('') + '<option value="__prestamo"' + (sel === '__prestamo' ? ' selected' : '') + '>Con un préstamo (lo devuelvo después)</option></select></label>'; };
+  const cuentaOptList = (sel) => { const cs = A.capCuentas_ ? A.capCuentas_() : []; return cs.map((a) => '<option value="' + esc(a.id) + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.name) + (a.cur === 'USD' ? ' (USD)' : '') + '</option>').join('') + '<option value="__prestamo"' + (sel === '__prestamo' ? ' selected' : '') + '>Con un préstamo (lo devuelvo después)</option>'; };
+  /* Pagar una compra con varias cuentas (ej: parte efectivo, parte transferencia, parte préstamo). La primera cuenta lleva lo que falta. */
+  const multiHtml = () => (A.capCuentas_ && A.capCuentas_().length ? '<div class="pg-extra"></div><button type="button" class="btn-link small pg-add" data-act="pg-add">+ Pagué una parte con otra cuenta</button><p class="small pg-sum"></p>' : '');
+  const multiLeer = (f) => [...f.querySelectorAll('.pg-row')].map((r) => ({ cuenta: r.querySelector('select').value, monto: M.r2(A.num(r.querySelector('input').value)) })).filter((x) => x.monto > 0);
+  const multiSum = (f, totalName, cuentaName) => { const box = f.querySelector('.pg-sum'); if (!box) return; const ex = multiLeer(f), tot = A.num(f.elements[totalName].value), resto = M.r2(tot - ex.reduce((a, x) => a + x.monto, 0)), sel = f.elements[cuentaName]; const nom = sel && sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : '';
+    box.innerHTML = ex.length ? (resto > 0.004 ? 'De <b>' + esc(nom) + '</b> sale lo que falta: <b>' + resto.toLocaleString('es-AR') + '</b>' : '<span class="bad">Las otras cuentas ya suman el total o más: bajá algún monto.</span>') : ''; };
+  document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-act="pg-add"],[data-act="pg-del"]'); if (!b) return; ev.preventDefault(); const f = b.closest('form');
+    if (b.dataset.act === 'pg-add') { const box = f.querySelector('.pg-extra'), d = document.createElement('div'); d.className = 'pg-row'; d.innerHTML = '<select aria-label="Cuenta">' + cuentaOptList('') + '</select><input inputmode="decimal" placeholder="Monto" aria-label="Monto"><button type="button" class="btn-2 btn-sm" data-act="pg-del" aria-label="Sacar">✕</button>'; box.appendChild(d); d.querySelector('input').focus(); }
+    else b.closest('.pg-row').remove();
+    f.dispatchEvent(new Event('input', { bubbles: true })); });
   const lastCuenta = () => { try { return localStorage.getItem('iclub-cap-compra') || ''; } catch (_) { return ''; } };
 
   const compraBlock = (editing, x) => '<div class="card compra-box" style="padding:12px 14px;margin:0;background:#f6f7f9;box-shadow:none"><label class="check"><input type="checkbox" name="compraOn" checked> <b>Lo compré: restar la plata</b> <span class="small muted">(se descuenta de tu capital y queda en Finanzas como compra)</span></label>' +
-    '<div class="grid g3" style="margin-top:8px"><label class="f">Unidades que compraste<input name="compraQty" inputmode="numeric" value="' + (editing ? 0 : (x.stock || 1)) + '" readonly tabindex="-1"></label><label class="f">Pagaste en total<input name="compraMonto" inputmode="decimal" placeholder="Costo × unidades"><small class="compra-cur">' + (x.moneda === 'ARS' ? 'en pesos' : 'en USD') + '</small></label>' + cuentaOpts(lastCuenta()) + '</div></div>';
+    '<div class="grid g3" style="margin-top:8px"><label class="f">Unidades que compraste<input name="compraQty" inputmode="numeric" value="' + (editing ? 0 : (x.stock || 1)) + '" readonly tabindex="-1"></label><label class="f">Pagaste en total<input name="compraMonto" inputmode="decimal" placeholder="Costo × unidades"><small class="compra-cur">' + (x.moneda === 'ARS' ? 'en pesos' : 'en USD') + '</small></label>' + cuentaOpts(lastCuenta()) + '</div>' + multiHtml() + '</div>';
   const pubBlock = (x) => '<label class="check"><input type="checkbox" name="publicar" ' + ((x.id ? enPagina(x) : true) ? 'checked' : '') + '> <b>Mostrar en la página y el cotizador</b> <span class="small muted">(con el precio de venta; si no hay stock aparece como agotado)</span></label>';
 
   /* Agrega los dos bloques al formulario de producto. */
@@ -21,7 +31,7 @@
     const row = f.querySelector('.row-flex'); row.insertAdjacentHTML('beforebegin', pubBlock(x || {}) + (A.isAdmin && A.isAdmin() ? compraBlock(!!id, x || {}) : ''));
     const prev = id ? Number(x.stock) || 0 : 0, box = f.querySelector('.compra-box'); let touched = false;
     const upd = () => { if (!box) return; const e = f.elements, q = Math.max(0, Math.round(A.num(e.stock.value)) - prev); e.compraQty.value = q; box.style.display = q > 0 ? '' : 'none'; f.querySelector('.compra-cur').textContent = e.moneda.value === 'ARS' ? 'en pesos' : 'en USD'; if (!touched) e.compraMonto.value = q > 0 && A.num(e.costo.value) > 0 ? String(M.r2(A.num(e.costo.value) * q)) : ''; };
-    if (box) { f.elements.compraMonto.addEventListener('input', () => { touched = true; }); f.addEventListener('input', (ev) => { if (ev.target.name !== 'compraMonto') upd(); }); f.addEventListener('change', upd); upd(); }
+    if (box) { f.addEventListener('input', () => multiSum(f, 'compraMonto', 'compraCuenta')); f.elements.compraMonto.addEventListener('input', () => { touched = true; }); f.addEventListener('input', (ev) => { if (ev.target.name !== 'compraMonto') upd(); }); f.addEventListener('change', upd); upd(); }
   };
 
   /* Se llama al guardar un producto, antes de guardar la base. Devuelve un texto para la bitácora. */
@@ -31,18 +41,28 @@
     if (it.personal) { publicar(next, it, false); return ''; }
     if (delta > 0 && e.compraOn && e.compraOn.checked) {
       const monto = A.num(e.compraMonto.value); if (!(monto > 0)) throw Error('Poné cuánto pagaste por el stock, o destildá "Lo compré".');
-      out.push(registrarCompra(next, it, delta, monto, e.compraCuenta && e.compraCuenta.value));
+      out.push(registrarCompra(next, it, delta, monto, e.compraCuenta && e.compraCuenta.value, multiLeer(f)));
     }
     if (e.publicar) publicar(next, it, e.publicar.checked);
     return out.length ? ' · ' + out.join(' · ') : '';
   };
-  const registrarCompra = (next, it, qty, monto, cuenta) => {
-    const cur = it.moneda === 'ARS' ? 'ARS' : 'USD';
-    if (cuenta === '__prestamo') { const ars = M.r2(cur === 'USD' ? monto * rate() : monto); next.comprasStock = (next.comprasStock || []).concat([{ id: A.uid(), at: new Date().toISOString(), f: A.today(), invId: it.id, name: it.name + (it.spec ? ' ' + it.spec : ''), qty, monto: M.r2(monto), cur, montoArs: ars, cuenta: null, prestamo: true, by: (A.me && A.me.name) || '' }]); if (A.deudaNueva) A.deudaNueva(next, 'Yo (mi sueldo)', ars, 'Compra de ' + qty + ' × ' + it.name); return 'compra con préstamo ' + A.ars(ars); }
-    next.comprasStock = (next.comprasStock || []).concat([{ id: A.uid(), at: new Date().toISOString(), f: A.today(), invId: it.id, name: it.name + (it.spec ? ' ' + it.spec : ''), qty, monto: M.r2(monto), cur, montoArs: M.r2(cur === 'USD' ? monto * rate() : monto), cuenta: cuenta || null, by: (A.me && A.me.name) || '' }]);
+  const registrarCompra = (next, it, qty, monto, cuenta, extras) => {
+    const cur = it.moneda === 'ARS' ? 'ARS' : 'USD', id = A.uid(), toArs = (v) => M.r2(cur === 'USD' ? v * rate() : v), ex = (extras || []).filter((x) => x.monto > 0), resto = M.r2(monto - ex.reduce((a, x) => a + x.monto, 0));
+    if (resto < -0.004) throw Error('Lo que pusiste en las otras cuentas supera el total pagado.');
+    const partes = [{ cuenta: cuenta || null, monto: resto }].concat(ex).filter((x) => x.monto > 0.004).map((x) => (x.cuenta === '__prestamo' ? { prestamo: true, cuenta: null, monto: x.monto } : x));
+    const deudas = []; partes.filter((x) => x.prestamo).forEach((x) => { const d = A.deudaNueva ? A.deudaNueva(next, 'Yo (mi sueldo)', toArs(x.monto), 'Compra de ' + qty + ' × ' + it.name) : null; if (d) { d.compraId = id; deudas.push(d.id); } });
+    const todoPrestamo = partes.length === 1 && partes[0].prestamo;
+    next.comprasStock = (next.comprasStock || []).concat([Object.assign({ id, at: new Date().toISOString(), f: A.today(), invId: it.id, name: it.name + (it.spec ? ' ' + it.spec : ''), qty, monto: M.r2(monto), cur, montoArs: toArs(monto), cuenta: todoPrestamo ? null : (partes.find((x) => !x.prestamo) || {}).cuenta || null, by: (A.me && A.me.name) || '' }, todoPrestamo ? { prestamo: true } : {}, partes.length > 1 ? { partes } : {}, deudas.length ? { deudas } : {})]);
     if (cuenta && cuenta !== '__prestamo') { try { localStorage.setItem('iclub-cap-compra', cuenta); } catch (_) {} }
-    return 'compra ' + A.money(monto, cur);
+    return 'compra ' + A.money(monto, cur) + (partes.length > 1 ? ' (' + partes.length + ' formas de pago)' : todoPrestamo ? ' con préstamo' : '');
   };
+  /* Anular una compra de stock: la plata vuelve a las cuentas (y se borra el préstamo que generó, si no tiene devoluciones). */
+  A.compraAnular = (next, cid, sacarStock) => { const x = (next.comprasStock || []).find((q) => q.id === cid); if (!x) return '';
+    const ds = (next.capital && next.capital.deudas) || [], mias = ds.filter((d) => d.compraId === cid || (x.deudas || []).includes(d.id)); if (mias.some((d) => (d.pagos || []).length)) throw Error('El préstamo de esta compra ya tiene devoluciones. Borralas primero en Capital.');
+    if (next.capital) next.capital.deudas = ds.filter((d) => !mias.includes(d));
+    next.comprasStock = next.comprasStock.filter((q) => q.id !== cid);
+    if (sacarStock) { const it = next.inventory.find((q) => q.id === x.invId); if (it) { const q = Math.min(Number(x.qty) || 0, Number(it.stock) || 0); if (q > 0) { it.stock = (Number(it.stock) || 0) - q; A.stockMove(next, it, -q, 'Compra anulada'); } } }
+    return 'Compra anulada: ' + x.qty + ' × ' + x.name + ' · ' + A.money(x.monto, x.cur); };
   const publicar = (next, it, on) => {
     const usd = M.r2(it.moneda === 'ARS' ? Number(it.venta || 0) / rate() : Number(it.venta || 0)), sinStock = !(Number(it.stock) > 0);
     let id = it.catalogId && next.catalog[it.catalogId] ? it.catalogId : null;
@@ -59,15 +79,15 @@
     if (d < 0 || !(A.isAdmin && A.isAdmin())) return stock0(id, d);
     const x = A.db.inventory.find((i) => i.id === id); if (!x) return;
     const cur = x.moneda === 'ARS' ? 'ARS' : 'USD';
-    A.modal('Sumar stock · ' + x.name, '<form id="stockInForm" data-id="' + esc(id) + '" class="grid"><label class="f">Unidades que entran<input name="qty" inputmode="numeric" value="1" required></label><label class="check"><input type="checkbox" name="compraOn" checked> <b>Lo compré: restar la plata</b></label><div class="grid g2"><label class="f">Pagaste en total (' + (cur === 'USD' ? 'USD' : 'pesos') + ')<input name="monto" inputmode="decimal" value="' + esc(Number(x.costo) > 0 ? String(x.costo) : '') + '"></label>' + cuentaOpts(lastCuenta()).replace('name="compraCuenta"', 'name="cuenta"') + '</div><button class="btn-good">Sumar al stock</button></form>', { noFocus: true });
-    const f = A.$('#stockInForm'); let touched = false; f.elements.monto.addEventListener('input', () => { touched = true; }); f.elements.qty.addEventListener('input', () => { if (!touched && Number(x.costo) > 0) f.elements.monto.value = String(M.r2(Number(x.costo) * Math.max(1, Math.round(A.num(f.elements.qty.value) || 1)))); });
+    A.modal('Sumar stock · ' + x.name, '<form id="stockInForm" data-id="' + esc(id) + '" class="grid"><label class="f">Unidades que entran<input name="qty" inputmode="numeric" value="1" required></label><label class="check"><input type="checkbox" name="compraOn" checked> <b>Lo compré: restar la plata</b></label><div class="grid g2"><label class="f">Pagaste en total (' + (cur === 'USD' ? 'USD' : 'pesos') + ')<input name="monto" inputmode="decimal" value="' + esc(Number(x.costo) > 0 ? String(x.costo) : '') + '"></label>' + cuentaOpts(lastCuenta()).replace('name="compraCuenta"', 'name="cuenta"') + '</div>' + multiHtml() + '<button class="btn-good">Sumar al stock</button></form>', { noFocus: true });
+    const f = A.$('#stockInForm'); f.addEventListener('input', () => multiSum(f, 'monto', 'cuenta')); let touched = false; f.elements.monto.addEventListener('input', () => { touched = true; }); f.elements.qty.addEventListener('input', () => { if (!touched && Number(x.costo) > 0) f.elements.monto.value = String(M.r2(Number(x.costo) * Math.max(1, Math.round(A.num(f.elements.qty.value) || 1)))); });
   };
   document.addEventListener('submit', (ev) => {
     const f = ev.target; if (f.id !== 'stockInForm') return;
     A.act(async () => {
       const e = f.elements, q = Math.round(A.num(e.qty.value)); if (!(q > 0)) throw Error('Poné cuántas unidades entran.');
       const next = A.clone(A.db), x = next.inventory.find((i) => i.id === f.dataset.id), prev = Number(x.stock) || 0; x.stock = prev + q;
-      let extra = ''; if (e.compraOn.checked) { const m = A.num(e.monto.value); if (!(m > 0)) throw Error('Poné cuánto pagaste, o destildá "Lo compré".'); extra = ' · ' + registrarCompra(next, x, q, m, e.cuenta && e.cuenta.value); }
+      let extra = ''; if (e.compraOn.checked) { const m = A.num(e.monto.value); if (!(m > 0)) throw Error('Poné cuánto pagaste, o destildá "Lo compré".'); extra = ' · ' + registrarCompra(next, x, q, m, e.cuenta && e.cuenta.value, multiLeer(f)); }
       A.stockMove(next, x, q, e.compraOn.checked ? 'Compra de stock' : 'Ingreso manual');
       if (x.catalogId && next.catalog[x.catalogId] && next.catalog[x.catalogId].sinStock) next.catalog[x.catalogId] = Object.assign({}, next.catalog[x.catalogId], { sinStock: false });
       await A.saveDb(next, 'Stock de ' + x.name + ': ' + prev + ' → ' + x.stock + extra); A.closeModal(); A.render();
@@ -78,8 +98,12 @@
   A.comprasStockCard = (month) => {
     const list = (A.db.comprasStock || []).filter((x) => { const d = x.at ? new Date(x.at) : M.parseDate(x.f); return d && (!month || M.monthKey(d) === month); }); if (!list.length) return '';
     const tot = M.r2(list.reduce((s, x) => s + (Number(x.montoArs) || 0), 0)), cs = A.capCuentas_ ? A.capCuentas_() : [];
-    return '<div class="card fin-only" style="margin-top:16px"><div class="card-head"><div><h2>Compras de mercadería del mes · ' + A.ars(tot) + '</h2><p>Plata que salió para comprar stock. No es un gasto: se descuenta de la ganancia recién cuando vendés el equipo (como costo).</p></div></div><div class="list">' + list.slice().reverse().map((x) => '<div class="item"><div class="grow"><div class="main-t">' + x.qty + ' × ' + esc(x.name) + '</div><div class="sub-t">' + esc(x.f) + (x.prestamo ? ' · con préstamo' : '')+((cs.find((a) => a.id === x.cuenta) || {}).name ? ' · desde ' + esc(cs.find((a) => a.id === x.cuenta).name) : '') + (x.by ? ' · ' + esc(x.by) : '') + '</div></div><b>' + A.money(x.monto, x.cur) + (x.cur === 'USD' ? '<div class="tiny muted">' + A.ars(x.montoArs) + '</div>' : '') + '</b></div>').join('') + '</div></div>';
+    return '<div class="card fin-only" style="margin-top:16px"><div class="card-head"><div><h2>Compras de mercadería del mes · ' + A.ars(tot) + '</h2><p>Plata que salió para comprar stock. No es un gasto: se descuenta de la ganancia recién cuando vendés el equipo (como costo).</p></div></div><div class="list">' + list.slice().reverse().map((x) => '<div class="item"><div class="grow"><div class="main-t">' + x.qty + ' × ' + esc(x.name) + '</div><div class="sub-t">' + esc(x.f) + (x.prestamo ? ' · con préstamo' : '')+((cs.find((a) => a.id === x.cuenta) || {}).name ? ' · desde ' + esc(cs.find((a) => a.id === x.cuenta).name) : '') + (x.by ? ' · ' + esc(x.by) : '') + (x.partes ? ' · ' + x.partes.map((p) => (p.prestamo ? 'préstamo' : esc((cs.find((a) => a.id === p.cuenta) || {}).name || 'cuenta')) + ' ' + A.money(p.monto, x.cur)).join(' + ') : '') + '</div></div><b>' + A.money(x.monto, x.cur) + (x.cur === 'USD' ? '<div class="tiny muted">' + A.ars(x.montoArs) + '</div>' : '') + '</b>' + (A.isAdmin && A.isAdmin() ? '<button class="btn-2 btn-sm" data-act="compra-anular" data-id="' + esc(x.id) + '" title="Anular la compra: la plata vuelve a la cuenta">Anular</button>' : '') + '</div>').join('') + '</div></div>';
   };
+  document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-act="compra-anular"]'); if (!b) return; ev.preventDefault(); const x = (A.db.comprasStock || []).find((q) => q.id === b.dataset.id); if (!x) return; const it = A.db.inventory.find((q) => q.id === x.invId);
+    A.modal('Anular compra', '<form id="compraAnularForm" data-id="' + esc(x.id) + '" class="grid"><p><b>' + x.qty + ' × ' + esc(x.name) + '</b> · ' + A.money(x.monto, x.cur) + ' · ' + esc(x.f) + '</p><p class="small">La plata vuelve a ' + (x.partes ? 'las cuentas de donde salió' : x.prestamo ? 'tu capital (y se borra el préstamo)' : 'la cuenta de donde salió') + '. Usalo si la cargaste mal o si no se concretó.</p>' + (it && Number(it.stock) > 0 ? '<label class="check"><input type="checkbox" name="stock" checked> Restar también ' + Math.min(x.qty, Number(it.stock)) + ' del stock de ' + esc(it.name) + ' (hoy hay ' + it.stock + ')</label>' : '<p class="small muted">El producto ya no tiene stock (o se borró): solo se devuelve la plata.</p>') + '<button class="btn-bad">Anular la compra</button></form>'); });
+  document.addEventListener('submit', (ev) => { const f = ev.target; if (f.id !== 'compraAnularForm') return; ev.preventDefault();
+    A.act(async () => { const next = A.clone(A.db), d = A.compraAnular(next, f.dataset.id, !!(f.elements.stock && f.elements.stock.checked)); await A.saveDb(next, d); A.closeModal(); A._keepScroll = true; A.render(); }, 'Compra anulada: la plata volvió a la cuenta.'); });
   A.enPagina = enPagina;
   /* ---------- Cargar stock pegando una lista (como la escribís en WhatsApp) ---------- */
   const num = (t) => { t = String(t).toLowerCase().replace(/\$|\s/g, ''); let k = 1; if (/k$/.test(t)) { k = 1000; t = t.slice(0, -1); } if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '').replace(',', '.'); else t = t.replace(',', '.'); const n = parseFloat(t); return Number.isFinite(n) ? n * k : NaN; };
@@ -138,7 +162,7 @@
         let it = (next.inventory || []).find((x) => String(x.name + (x.spec ? ' ' + x.spec : '')).trim().toLowerCase() === name.toLowerCase() || String(x.name).trim().toLowerCase() === name.toLowerCase());
         if (it) { it.stock = (Number(it.stock) || 0) + q; if (k > 0) it.costo = k; if (v > 0) it.venta = v; A.stockMove(next, it, q, compra ? 'Compra de stock (lista)' : 'Ingreso (lista)'); }
         else { it = { id: A.uid(), name, spec: '', cat, moneda: mon, costo: k, venta: v, stock: q, createdAt: new Date().toISOString() }; next.inventory.push(it); A.stockMove(next, it, q, 'Alta (lista)'); }
-        out.push(q + ' × ' + name); const pagado = M.r2(q * k); if (compra && pagado > 0) { if (cuenta === '__prestamo') { next.comprasStock = (next.comprasStock || []).concat([{ id: A.uid(), at: new Date().toISOString(), f: A.today(), invId: it.id, name, qty: q, monto: pagado, cur: mon, montoArs: M.r2(mon === 'USD' ? pagado * rate() : pagado), cuenta: null, prestamo: true, by: (A.me && A.me.name) || '' }]); totArs += mon === 'USD' ? pagado * rate() : pagado; } else registrarCompra(next, it, q, pagado, cuenta); } });
+        out.push(q + ' × ' + name); const pagado = M.r2(q * k); if (compra && pagado > 0) { registrarCompra(next, it, q, pagado, cuenta); } });
       if (!out.length) throw Error('No hay productos para cargar.');
       if (totArs > 0 && A.deudaNueva) A.deudaNueva(next, 'Yo (mi sueldo)', M.r2(totArs), 'Compra de stock: ' + out.length + ' productos');
       await A.saveDb(next, 'Stock cargado por lista: ' + out.join(', ')); A.closeModal(); A.render(); }, 'Stock cargado.'); });
