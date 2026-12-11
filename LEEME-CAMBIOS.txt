@@ -1,8 +1,14 @@
-CAMBIOS PARA SUBIR A GITHUB — Mi plata (29-11-2026)
-Subí todo a la raíz del repo y aceptá reemplazar. No hace falta SQL.
+ICLUB · Actualización 11/12/2026
 
-admin-plata.js (nuevo)
-admin-espacios.js
-gestion.html
-iclub-app.css
-tests/e2e-plata.cjs
+1) Subí todo a GitHub (reemplazá los que ya existen). Son pocos archivos.
+2) En Supabase → SQL Editor: pegá y ejecutá migraciones/18-portal-ahorro.sql (una sola vez).
+   Sin eso todo funciona igual; solo el cliente no ve su plan de ahorro en el portal.
+
+Qué trae:
+- Comprobantes de compra y de pago con las cuentas claras (contado - equipo - efectivo = saldo a financiar).
+- Cotizador: opción de 1 cuota.
+- Seguridad: los archivos internos (base de datos, pruebas, notas) dejan de verse desde internet.
+- Plan de ahorro: adelantar cuotas con descuento, pausar/reprogramar, avisos por WhatsApp, buscador y filtros, retirar antes con la venta hecha.
+- Portal del cliente: "Te falta pagar", próximo vencimiento real, pesos sin centavos, su plan de ahorro, recomendá y ayuda, Mercado Pago oculto hasta que esté instalado.
+- Diseño nuevo del panel (y portales de referidos e inversores): letra Inter, barra lateral nueva, tarjetas y botones más prolijos, animaciones suaves al entrar a cada pantalla y en las ventanas.
+  No cambia ninguna función. Si no te gusta, en gestion.html borrá la línea de iclub-theme.css y vuelve el diseño anterior.

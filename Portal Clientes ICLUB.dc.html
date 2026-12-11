@@ -180,24 +180,24 @@
           <div data-pc-credit style="background:#1D1D1F; border-radius:30px; padding:38px 42px; color:#fff; display:flex; flex-direction:column; gap:26px; box-shadow:0 26px 70px -26px rgba(0,0,0,.4); animation:ztReveal .8s .1s both;">
             <div style="display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:24px;">
               <div style="display:flex; flex-direction:column; gap:9px;">
-                <div style="font-size:12.5px; font-weight:600; letter-spacing:.18em; color:rgba(255,255,255,.5);">PAGADO</div>
-                <div data-pc-amount style="font-size:clamp(36px,6vw,54px); font-weight:700; letter-spacing:-.03em; line-height:1;">{{ pagadoStr }}</div>
-                <div style="font-size:14px; color:rgba(255,255,255,.55);">Total abonado hasta la fecha</div>
+                <div style="font-size:12.5px; font-weight:600; letter-spacing:.18em; color:rgba(255,255,255,.5);">{{ heroLabel }}</div>
+                <div data-pc-amount style="font-size:clamp(36px,6vw,54px); font-weight:700; letter-spacing:-.03em; line-height:1;">{{ heroAmt }}</div>
+                <div style="font-size:14px; color:rgba(255,255,255,.55);">{{ heroSub }}</div>
               </div>
               <span style="display:inline-flex; align-items:center; gap:8px; font-size:13.5px; font-weight:700; letter-spacing:.04em; color:{{ stColor }}; background:{{ stBg }}; padding:9px 17px; border-radius:980px;"><span style="width:7px; height:7px; border-radius:50%; background:{{ stColor }};"></span>{{ stLabel }}</span>
             </div>
             <div style="display:flex; flex-direction:column; gap:10px;">
               <div style="display:flex; justify-content:space-between; align-items:baseline; gap:14px; flex-wrap:wrap;">
-                <span style="font-size:13.5px; font-weight:600; color:rgba(255,255,255,.65);">Utilizado: {{ usadoStr }}</span>
-                <span style="font-size:13.5px; font-weight:700; color:#EBD8A0;">{{ pctLabel }}</span>
+                <span style="font-size:13.5px; font-weight:600; color:rgba(255,255,255,.65);">{{ barLeft }}</span>
+                <span style="font-size:13.5px; font-weight:700; color:#EBD8A0;">{{ barRight }}</span>
               </div>
               <div style="height:9px; border-radius:980px; background:rgba(255,255,255,.1); overflow:hidden;">
-                <div style="height:100%; width:{{ pctWidth }}; border-radius:980px; background:linear-gradient(90deg,#EBD8A0,#0A84FF); transition:width .8s cubic-bezier(.22,1,.36,1);"></div>
+                <div style="height:100%; width:{{ barWidth }}; border-radius:980px; background:linear-gradient(90deg,#EBD8A0,#0A84FF); transition:width .8s cubic-bezier(.22,1,.36,1);"></div>
               </div>
             </div>
             <div style="display:flex; align-items:center; gap:9px; font-size:13px; color:rgba(255,255,255,.45); line-height:1.5;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.8" stroke-linecap="round" style="flex-shrink:0;"><circle cx="12" cy="12" r="9.2"></circle><path d="M12 7.5V12l3 2"></path></svg>
-              Cada pago que hacés libera crédito automáticamente para tu próxima compra.
+              {{ heroFoot }}
             </div>
           </div>
 
@@ -220,6 +220,34 @@
               <div style="font-size:32px; font-weight:700; letter-spacing:-.02em; color:#1F8A5B;">{{ lastPayImp }}</div>
               <div style="font-size:14px; color:#6E6E73;">{{ lastPaySub }}</div>
             </div>
+          </div>
+
+          <sc-if value="{{ hasAhorro }}" hint-placeholder-val="{{ false }}">
+            <div onClick="{{ goAhorro }}" style="background:#fff; border-radius:26px; padding:26px 28px; box-shadow:0 14px 44px -22px rgba(0,0,0,.14); display:flex; flex-direction:column; gap:12px; cursor:pointer; animation:ztReveal .8s .24s both;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+                <span style="font-size:12px; font-weight:700; letter-spacing:.16em; color:#86868B;">MI PLAN DE AHORRO</span>
+                <span style="font-size:12.5px; font-weight:600; color:#0A84FF;">Ver detalle →</span>
+              </div>
+              <div style="display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+                <span style="font-size:20px; font-weight:700; letter-spacing:-.01em;">{{ ahMini.equipo }}</span>
+                <span style="font-size:15px; font-weight:700; color:#1F8A5B;">{{ ahMini.pctStr }}</span>
+              </div>
+              <div style="height:8px; border-radius:980px; background:#F0EDE8; overflow:hidden;"><div style="height:100%; width:{{ ahMini.bar }}; border-radius:980px; background:linear-gradient(90deg,#1F8A5B,#34C77B); transition:width .9s cubic-bezier(.22,1,.36,1);"></div></div>
+              <div style="font-size:13.5px; color:#6E6E73;">{{ ahMini.sub }}</div>
+            </div>
+          </sc-if>
+
+          <div data-pc-grid2 style="display:grid; grid-template-columns:1fr 1fr; gap:20px; animation:ztReveal .8s .3s both;">
+            <a href="{{ refHref }}" target="_blank" rel="noopener" style="background:#fff; border-radius:26px; padding:26px 28px; box-shadow:0 14px 44px -22px rgba(0,0,0,.14); display:flex; flex-direction:column; gap:8px; text-decoration:none; color:inherit;">
+              <span style="font-size:12px; font-weight:700; letter-spacing:.16em; color:#86868B;">RECOMENDÁ ICLUB</span>
+              <span style="font-size:17px; font-weight:700; letter-spacing:-.01em;">¿Alguien quiere un iPhone?</span>
+              <span style="font-size:13.5px; color:#6E6E73; line-height:1.45;">Mandale nuestro contacto por WhatsApp. Que diga que va de tu parte.</span>
+            </a>
+            <a href="{{ helpHref }}" target="_blank" rel="noopener" style="background:#fff; border-radius:26px; padding:26px 28px; box-shadow:0 14px 44px -22px rgba(0,0,0,.14); display:flex; flex-direction:column; gap:8px; text-decoration:none; color:inherit;">
+              <span style="font-size:12px; font-weight:700; letter-spacing:.16em; color:#86868B;">AYUDA</span>
+              <span style="font-size:17px; font-weight:700; letter-spacing:-.01em;">¿Algo no coincide?</span>
+              <span style="font-size:13.5px; color:#6E6E73; line-height:1.45;">Escribinos por WhatsApp y lo revisamos con vos.</span>
+            </a>
           </div>
 
         </div>
@@ -440,28 +468,79 @@
             <input value="{{ calcPago }}" onChange="{{ setCalcPago }}" type="text" inputMode="numeric" placeholder="$ 500.000" style="width:100%; box-sizing:border-box; font-family:inherit; font-size:24px; font-weight:700; color:#1D1D1F; background:#F5F4F1; border:1.5px solid rgba(0,0,0,.06); border-radius:16px; padding:16px 20px; outline:none; transition:border-color .3s;" style-focus="border-color:#1D1D1F; background:#fff;">
             <div data-pc-grid2 style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
               <div style="background:#FAFAF9; border-radius:16px; padding:16px 18px; display:flex; flex-direction:column; gap:4px;">
-                <span style="font-size:11px; font-weight:700; letter-spacing:.14em; color:#A1A1A6;">SALDO PENDIENTE</span>
+                <span style="font-size:11px; font-weight:700; letter-spacing:.14em; color:#A1A1A6;">TE QUEDA DEBIENDO</span>
                 <span style="font-size:20px; font-weight:700;">{{ calcSaldo }}</span>
               </div>
               <div style="background:#FAFAF9; border-radius:16px; padding:16px 18px; display:flex; flex-direction:column; gap:4px;">
-                <span style="font-size:11px; font-weight:700; letter-spacing:.14em; color:#A1A1A6;">NUEVO CRÉDITO DISPONIBLE</span>
-                <span style="font-size:20px; font-weight:700; color:#1F8A5B;">{{ calcDisp }}</span>
+                <span style="font-size:11px; font-weight:700; letter-spacing:.14em; color:#A1A1A6;">CON ESE PAGO CUBRÍS</span>
+                <span style="font-size:17px; font-weight:700; color:#1F8A5B; line-height:1.3;">{{ calcCubre }}</span>
               </div>
               <div style="background:#FAFAF9; border-radius:16px; padding:16px 18px; display:flex; flex-direction:column; gap:4px;">
                 <span style="font-size:11px; font-weight:700; letter-spacing:.14em; color:#A1A1A6;">PRÓXIMO VENCIMIENTO</span>
                 <span style="font-size:20px; font-weight:700;">{{ calcCuota }}</span>
               </div>
               <div style="background:#FAFAF9; border-radius:16px; padding:16px 18px; display:flex; flex-direction:column; gap:4px;">
-                <span style="font-size:11px; font-weight:700; letter-spacing:.14em; color:#A1A1A6;">DEUDA TOTAL RESTANTE</span>
-                <span style="font-size:20px; font-weight:700;">{{ calcSaldo }}</span>
+                <span style="font-size:11px; font-weight:700; letter-spacing:.14em; color:#A1A1A6;">{{ calc4Label }}</span>
+                <span style="font-size:20px; font-weight:700;">{{ calc4 }}</span>
               </div>
             </div>
           </div>
+          <sc-if value="{{ calcConCredito }}" hint-placeholder-val="{{ false }}">
           <div style="background:#fff; border-radius:24px; padding:28px 30px; box-shadow:0 14px 44px -22px rgba(0,0,0,.12); display:flex; flex-direction:column; gap:18px;">
             <label style="font-size:12.5px; font-weight:700; letter-spacing:.14em; color:#A1A1A6;">SIMULADOR DE COMPRA · SI COMPRO HOY…</label>
             <input value="{{ calcCompra }}" onChange="{{ setCalcCompra }}" type="text" inputMode="numeric" placeholder="$ 800.000" style="width:100%; box-sizing:border-box; font-family:inherit; font-size:24px; font-weight:700; color:#1D1D1F; background:#F5F4F1; border:1.5px solid rgba(0,0,0,.06); border-radius:16px; padding:16px 20px; outline:none; transition:border-color .3s;" style-focus="border-color:#1D1D1F; background:#fff;">
             <div style="font-size:15px; color:#3D3D3F; line-height:1.6;">{{ simText }}</div>
           </div>
+          </sc-if>
+        </div>
+      </sc-if>
+
+      <!-- ── PLAN DE AHORRO ── -->
+      <sc-if value="{{ vAhorro }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex; flex-direction:column; gap:18px; animation:ztReveal .6s both;">
+          <h2 style="margin:0; font-size:24px; font-weight:700; letter-spacing:-.02em;">Mi plan de ahorro</h2>
+          <sc-for list="{{ ahPlans }}" as="a" hint-placeholder-count="1">
+            <div style="display:flex; flex-direction:column; gap:16px;">
+              <div style="background:#1D1D1F; color:#fff; border-radius:28px; padding:32px 34px; display:flex; flex-direction:column; gap:18px; box-shadow:0 26px 70px -26px rgba(0,0,0,.4);">
+                <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+                  <div style="display:flex; flex-direction:column; gap:6px;">
+                    <span style="font-size:12.5px; font-weight:600; letter-spacing:.18em; color:rgba(255,255,255,.5);">{{ a.equipo }}</span>
+                    <span style="font-size:clamp(32px,6vw,46px); font-weight:700; letter-spacing:-.03em; line-height:1;">{{ a.aportadoStr }}</span>
+                    <span style="font-size:14px; color:rgba(255,255,255,.6);">{{ a.deStr }}</span>
+                  </div>
+                  <span style="font-size:13px; font-weight:700; letter-spacing:.04em; color:{{ a.ec }}; background:{{ a.eb }}; padding:8px 15px; border-radius:980px;">{{ a.estado }}</span>
+                </div>
+                <div style="height:10px; border-radius:980px; background:rgba(255,255,255,.12); overflow:hidden;"><div style="height:100%; width:{{ a.bar }}; border-radius:980px; background:linear-gradient(90deg,#34C77B,#8FD6B2); transition:width .9s cubic-bezier(.22,1,.36,1);"></div></div>
+                <div style="font-size:13.5px; color:rgba(255,255,255,.6);">{{ a.foot }}</div>
+              </div>
+              <div data-pc-grid2 style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+                <div style="background:#fff; border-radius:20px; padding:20px 22px; box-shadow:0 14px 44px -22px rgba(0,0,0,.12); display:flex; flex-direction:column; gap:4px;"><span style="font-size:11px; font-weight:700; letter-spacing:.14em; color:#A1A1A6;">CUOTA</span><span style="font-size:20px; font-weight:700;">{{ a.cuotaStr }}</span><span style="font-size:12.5px; color:#86868B;">{{ a.cuotaSub }}</span></div>
+                <div style="background:#fff; border-radius:20px; padding:20px 22px; box-shadow:0 14px 44px -22px rgba(0,0,0,.12); display:flex; flex-direction:column; gap:4px;"><span style="font-size:11px; font-weight:700; letter-spacing:.14em; color:#A1A1A6;">PRÓXIMO PAGO</span><span style="font-size:20px; font-weight:700;">{{ a.proxStr }}</span><span style="font-size:12.5px; color:#86868B;">{{ a.proxSub }}</span></div>
+              </div>
+              <div style="background:#fff; border-radius:24px; padding:24px 26px; box-shadow:0 14px 44px -22px rgba(0,0,0,.12); display:flex; flex-direction:column; gap:12px;">
+                <span style="font-size:12px; font-weight:700; letter-spacing:.16em; color:#86868B;">CRONOGRAMA</span>
+                <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(118px,1fr)); gap:10px;">
+                  <sc-for list="{{ a.cuotas }}" as="q" hint-placeholder-count="6">
+                    <div style="border-radius:14px; padding:12px 14px; background:{{ q.bg }}; display:flex; flex-direction:column; gap:3px;">
+                      <span style="font-size:12px; font-weight:700; color:#86868B;">Cuota {{ q.n }}</span>
+                      <span style="font-size:15px; font-weight:700;">{{ q.usd }}</span>
+                      <span style="font-size:12px; color:#6E6E73;">{{ q.f }}</span>
+                      <span style="font-size:11.5px; font-weight:700; color:{{ q.c }};">{{ q.est }}</span>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+              <div style="background:#fff; border-radius:24px; padding:24px 26px; box-shadow:0 14px 44px -22px rgba(0,0,0,.12); display:flex; flex-direction:column; gap:4px;">
+                <span style="font-size:12px; font-weight:700; letter-spacing:.16em; color:#86868B; margin-bottom:6px;">TUS APORTES</span>
+                <sc-for list="{{ a.aportes }}" as="x" hint-placeholder-count="3">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:14px; padding:11px 0; border-top:1px solid rgba(0,0,0,.05);">
+                    <div style="display:flex; flex-direction:column; gap:2px; min-width:0;"><span style="font-size:14px; font-weight:600;">{{ x.t }}</span><span style="font-size:12.5px; color:#A1A1A6;">{{ x.sub }}</span></div>
+                    <span style="font-size:15px; font-weight:700; color:#1F8A5B; flex-shrink:0;">{{ x.usd }}</span>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-for>
         </div>
       </sc-if>
 
@@ -1974,7 +2053,7 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
       </a>
     </div>
-    <div style="font-size:12px; color:#A1A1A6; line-height:1.5;">Transferí al alias, mandanos el comprobante por WhatsApp y actualizamos tu crédito disponible.</div>
+    <div style="font-size:12px; color:#A1A1A6; line-height:1.5;">Transferí al alias, mandanos el comprobante por WhatsApp y lo registramos en tu cuenta.</div>
   </div>
 </div>
 </sc-if>
@@ -2347,9 +2426,37 @@ class Component extends DCLogic {
   }
 
   _fmt(n) {
-    return new Intl.NumberFormat('es-AR', { style:'currency', currency:'ARS', minimumFractionDigits:0, maximumFractionDigits:2 }).format(Number(n)||0);
+    /* El cliente ve pesos redondos ($192.917, no $192.916,67); el administrador ve los centavos. */
+    const cli = this.state && this.state.user && this.state.user !== 'admin';
+    return new Intl.NumberFormat('es-AR', { style:'currency', currency:'ARS', minimumFractionDigits:0, maximumFractionDigits: cli ? 0 : 2 }).format(Number(n)||0);
   }
   _num(s) { return parseInt(String(s).replace(/[^0-9]/g, ''), 10) || 0; }
+  /* Plan de ahorro: el mismo cálculo que el panel (cuota = precio / pagos; las fechas mantienen el día del mes). */
+  _myAh() { const db = this.state.db || {}, k = this.state.user === 'admin' ? this.state.adminView : this.state.user, dg = (x) => String(x || '').replace(/\D/g, '').slice(-10);
+    return (db.ahorros || []).filter((p) => !p.phone || (k && dg(p.phone) === dg(k))); }
+  _ahFecha(p, i) { const ini = this._parseDate(p.inicio || p.f) || new Date(p.at || Date.now()), fq = p.freq || 'Mensual';
+    if (fq === 'Mensual') { const m = ini.getMonth() + i, dia = Number(p.diaPago) || ini.getDate(), ult = new Date(ini.getFullYear(), m + 1, 0).getDate(); return new Date(ini.getFullYear(), m, Math.min(dia, ult)); }
+    return new Date(ini.getFullYear(), ini.getMonth(), ini.getDate() + i * (fq === 'Semanal' ? 7 : 15)); }
+  _ahVals(p) { const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100, usd = (n) => 'USD ' + new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(r2(n)), fd = (d) => d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const n = Math.max(1, Number(p.pagos) || 1), tot = Number(p.usd) || 0, cuota = r2(tot / n), ap = r2((p.aportes || []).reduce((a, x) => a + Number(x.usd || 0), 0)), falta = r2(Math.max(0, tot - ap)), pct = tot > 0 ? Math.min(100, Math.round(ap / tot * 100)) : 0;
+    const hoy = new Date(); hoy.setHours(0, 0, 0, 0); let venc = 0; for (let i = 0; i < n; i++) { if (this._ahFecha(p, i) <= hoy) venc++; else break; }
+    const atr = r2(Math.max(0, Math.min(tot, venc * cuota) - ap)), pagadas = Math.min(n, Math.floor(ap / cuota + 1e-6)), prox = falta > 0.009 ? this._ahFecha(p, Math.min(n - 1, pagadas)) : null;
+    const est = p.estado === 'entregado' ? (p.entrega && p.entrega.retiro ? 'RETIRADO' : 'ENTREGADO') : p.estado === 'cancelado' ? 'CANCELADO' : p.estado !== 'activo' ? String(p.estado || '').toUpperCase() : falta <= 0.009 ? 'COMPLETO' : atr > 0.5 ? 'ATRASADO' : 'AL DÍA';
+    const bad = est === 'ATRASADO', good = /ENTREGADO|RETIRADO|COMPLETO|AL DÍA/.test(est);
+    let resto = ap; const cuotas = []; for (let i = 0; i < n; i++) { const m = i === n - 1 ? r2(tot - cuota * (n - 1)) : cuota, cub = Math.min(m, Math.max(0, resto)); resto = r2(resto - cub); const d = this._ahFecha(p, i), ok = m - cub <= 0.009, parc = !ok && cub > 0.009, ven = !ok && d < hoy;
+      cuotas.push({ n: i + 1, usd: usd(m), f: fd(d), est: ok ? 'Pagada' : parc ? 'Parcial · faltan ' + usd(m - cub) : ven ? 'Vencida' : 'Pendiente', c: ok ? '#1F8A5B' : ven ? '#D93025' : parc ? '#B0700F' : '#86868B', bg: ok ? 'rgba(31,138,91,.08)' : ven ? 'rgba(217,48,37,.07)' : '#F7F6F3' }); }
+    const aportes = (p.aportes || []).slice().reverse().map((a) => ({ t: a.tipo === 'canje' ? 'Entregaste ' + (a.equipo || 'un equipo') : a.adelanto ? 'Adelanto de cuota' + (a.adelanto.length > 1 ? 's ' : ' ') + a.adelanto.join(', ') : 'Aporte' + (a.medio ? ' · ' + a.medio : ''), sub: (a.f || '') + (a.ars && a.tipo !== 'canje' ? ' · ' + this._fmt(a.ars) + (a.rate ? ' (dólar ' + this._fmt(a.rate) + ')' : '') : ''), usd: usd(a.usd) }));
+    return { equipo: p.equipo || 'Plan de ahorro', estado: est, ec: bad ? '#FF9B6A' : good ? '#8FD6B2' : 'rgba(255,255,255,.7)', eb: bad ? 'rgba(255,155,106,.14)' : good ? 'rgba(143,214,178,.12)' : 'rgba(255,255,255,.08)',
+      aportadoStr: usd(ap), deStr: 'aportados de ' + usd(tot) + ' · ' + pct + '%', bar: pct + '%', pctStr: pct + '%',
+      foot: p.estado === 'activo' ? (falta > 0.009 ? 'Te faltan ' + usd(falta) + '. El precio en dólares queda fijo.' : '¡Completaste el plan! Coordinamos la entrega.') : p.entrega ? (p.entrega.retiro ? 'Lo retiraste el ' : 'Lo recibiste el ') + (p.entrega.f || '') + '. ¡Gracias!' : p.cancel ? 'Plan cancelado el ' + (p.cancel.f || '') + '.' : '',
+      cuotaStr: usd(cuota), cuotaSub: n + ' pagos ' + ({ Mensual: 'mensuales', Semanal: 'semanales', Quincenal: 'quincenales' }[p.freq || 'Mensual'] || ''),
+      proxStr: prox && p.estado === 'activo' ? fd(prox) : '—', proxSub: p.estado !== 'activo' ? '' : bad ? 'Tenés ' + usd(atr) + ' pendiente' : prox ? 'Cuota ' + Math.min(n, pagadas + 1) + ' de ' + n : '',
+      sub: p.estado === 'activo' ? (bad ? 'Atrasado ' + usd(atr) : prox ? 'Próximo pago ' + fd(prox) + ' · ' + usd(cuota) : 'Plan completo') : est.charAt(0) + est.slice(1).toLowerCase(),
+      cuotas, aportes }; }
+  /* Qué cuotas cubre un pago, de la más vieja a la más nueva. */
+  _cubre(pend, monto) { let r = monto, llenas = 0, parte = null; for (const q of pend || []) { if (r <= 0) break; if (r + 0.5 >= q.falta) { r -= q.falta; llenas++; } else { parte = q; r = 0; } }
+    const L = (pend || []).slice(0, llenas).map((q) => q.n), t = L.length ? (L.length === 1 ? 'La cuota ' + L[0] : 'Las cuotas ' + L.slice(0, -1).join(', ') + ' y ' + L[L.length - 1]) : '';
+    return { llenas, txt: !pend || !pend.length ? 'No tenés cuotas pendientes' : (t + (parte ? (t ? ' y parte de la ' : 'Parte de la cuota ') + parte.n : '') + (r > 0.5 && llenas === pend.length ? ' · te sobran ' + this._fmt(r) : '')) || '—' }; }
   _amountNum(value) {
     if(typeof value==='number') return Number.isFinite(value)?Math.round(value*100)/100:0;
     let s=String(value||'').trim().replace(/[$\s]/g,'');
@@ -3284,11 +3391,20 @@ class Component extends DCLogic {
 
       const dowNamesC = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
       const esSemanal = client.proxFreq === 'Semanal';
-      const effProxFecha = esSemanal ? this._fmtDate(this._nextDow(client.proxDow != null ? client.proxDow : 0)) : client.proxFecha;
-      const proxDate = this._parseDate(effProxFecha);
-      const dias = proxDate ? Math.ceil((proxDate - new Date()) / 86400000) : null;
-      const atrasado = usado > 0 && dias !== null && dias < 0;
-      const hasProx = esSemanal ? (!!client.proxImp && usado > 0) : !!(client.proxFecha && client.proxImp);
+      let effProxFecha = esSemanal ? this._fmtDate(this._nextDow(client.proxDow != null ? client.proxDow : 0)) : client.proxFecha;
+      let proxDate = this._parseDate(effProxFecha);
+      let dias = proxDate ? Math.ceil((proxDate - new Date()) / 86400000) : null;
+      let atrasado = usado > 0 && dias !== null && dias < 0;
+      let hasProx = esSemanal ? (!!client.proxImp && usado > 0) : !!(client.proxFecha && client.proxImp);
+      let proxImpV = client.proxImp, proxDesc = '', cuotasPag = 0, cuotasTot = 0, pendAll = [];
+      /* El próximo vencimiento sale de las cuotas reales de sus compras (antes dependía de un dato cargado a mano y quedaba en "Sin vencimientos"). */
+      { const hoy0 = new Date(); hoy0.setHours(0, 0, 0, 0); const pend = [];
+        planMovs.forEach((pm) => { const pc = this._planCalc(client, pm); cuotasTot += pc.n; pc.cuotas.forEach((q) => { if (q.done) { cuotasPag++; return; } const falta = Math.max(0, q.req - q.paid); if (q.dt && falta >= 1) pend.push({ dt: q.dt, d: q.d, falta: falta, n: q.n, tot: pc.n }); }); });
+        pend.sort((a, b) => a.dt - b.dt); pendAll = pend;
+        if (pend.length) { const venc = pend.filter((q) => q.dt < hoy0), nx = venc.length ? venc[0] : pend[0];
+          effProxFecha = nx.d; proxDate = nx.dt; dias = Math.round((new Date(nx.dt.getFullYear(), nx.dt.getMonth(), nx.dt.getDate()) - hoy0) / 86400000);
+          atrasado = venc.length > 0; hasProx = true; proxImpV = venc.length ? venc.reduce((a, q) => a + q.falta, 0) : nx.falta;
+          proxDesc = venc.length ? (venc.length === 1 ? 'Cuota ' + nx.n + ' de ' + nx.tot + ' · venció el ' + nx.d : venc.length + ' cuotas vencidas · desde el ' + nx.d) : 'Cuota ' + nx.n + ' de ' + nx.tot + ' · vence el ' + nx.d; } }
 
       const ncRich = newest.filter((m) => m.tipo === 'Nota de Crédito');
       const docGroups = [
@@ -3335,9 +3451,9 @@ class Component extends DCLogic {
       ];
 
       const alerts = [];
-      if (atrasado) alerts.push({ text: 'Tenés un vencimiento atrasado (' + this._fmt(client.proxImp) + ', venció el ' + effProxFecha + '). Regularizalo para evitar recargos.', color: '#D93025', bg: 'rgba(217,48,37,.09)' });
-      else if (hasProx && dias !== null && dias >= 0 && dias <= 10) alerts.push({ text: 'Tu próximo vencimiento es en ' + dias + (dias === 1 ? ' día' : ' días') + ' (' + effProxFecha + ' · ' + this._fmt(client.proxImp) + ').', color: '#B0700F', bg: 'rgba(176,112,15,.08)' });
-      if (pct >= 60) alerts.push({ text: 'Tu línea de crédito está al ' + pct + '% de uso.', color: '#6E6E73', bg: '#F0EBE4' });
+      if (atrasado) alerts.push({ text: 'Tenés un pago atrasado (' + this._fmt(proxImpV) + ', venció el ' + effProxFecha + '). Regularizalo para evitar recargos.', color: '#D93025', bg: 'rgba(217,48,37,.09)' });
+      else if (hasProx && dias !== null && dias >= 0 && dias <= 10) alerts.push({ text: 'Tu próximo vencimiento es en ' + dias + (dias === 1 ? ' día' : ' días') + ' (' + effProxFecha + ' · ' + this._fmt(proxImpV) + ').', color: '#B0700F', bg: 'rgba(176,112,15,.08)' });
+      if (lim > 0 && pct >= 60) alerts.push({ text: 'Tu línea de crédito está al ' + pct + '% de uso.', color: '#6E6E73', bg: '#F0EBE4' });
       if (lastPay) alerts.push({ text: 'Nuevo comprobante disponible: ' + lastPay.doc + '.', color: '#1F8A5B', bg: 'rgba(31,138,91,.08)' });
 
       const pagoVal = this._num(this.state.calcPago);
@@ -3351,12 +3467,22 @@ class Component extends DCLogic {
         lastAccessLine: client.accesos && client.accesos[0] ? 'Último acceso: ' + client.accesos[0].fecha + ' · ' + client.accesos[0].disp : 'Primer ingreso — ¡bienvenido!',
         dispStr: this._fmt(disp), limStr: this._fmt(lim), usadoStr: this._fmt(usado), pagadoStr: this._fmt(totalPagado),
         pctLabel: pct + '% utilizado', pctWidth: pct + '%',
+        hasAhorro: this._myAh().length > 0, ahPlans: this._myAh().map((p) => this._ahVals(p)),
+        ahMini: this._myAh().length ? this._ahVals((this._myAh().find((p) => p.estado === 'activo') || this._myAh()[this._myAh().length - 1])) : { equipo: '', pctStr: '', bar: '0%', sub: '' },
+        goAhorro: go('ahorro'),
+        refHref: 'https://wa.me/?text=' + encodeURIComponent('Te recomiendo ICLUB para comprar tu iPhone en cuotas, con plan canje y plan de ahorro. Escribiles al +54 9 381 468-0653 y deciles que vas de parte de ' + String(client.name || '').split(' ')[0] + '.'),
+        helpHref: 'https://wa.me/5493814680653?text=' + encodeURIComponent('Hola ICLUB, soy ' + client.name + '. Tengo una consulta sobre mi cuenta.'),
+        heroLabel: usado > 0 ? 'TE FALTA PAGAR' : 'ESTÁS AL DÍA', heroAmt: this._fmt(Math.max(0, usado)),
+        heroSub: usado > 0 ? (hasProx ? (atrasado ? 'Tenés ' + this._fmt(proxImpV) + ' vencido' : 'Próximo pago ' + this._fmt(proxImpV) + ' el ' + effProxFecha) : 'Saldo pendiente de tus compras') : 'No tenés saldo pendiente. ¡Gracias por confiar en ICLUB!',
+        barLeft: 'Pagaste ' + this._fmt(totalPagado) + (usado > 0 ? ' de ' + this._fmt(totalPagado + usado) : ''), barRight: cuotasTot ? cuotasPag + ' de ' + cuotasTot + ' cuotas' : (totalPagado + usado > 0 ? Math.round(totalPagado / (totalPagado + Math.max(0, usado)) * 100) + '% pagado' : ''),
+        barWidth: (totalPagado + Math.max(0, usado) > 0 ? Math.round(totalPagado / (totalPagado + Math.max(0, usado)) * 100) : 0) + '%',
+        heroFoot: lim > 0 ? 'Cada pago libera crédito para tu próxima compra. Disponible hoy: ' + this._fmt(disp) + '.' : 'Cada pago queda registrado y te llega el comprobante al instante.',
         stLabel: atrasado ? 'ATRASADO' : usado <= 0 ? 'SIN DEUDA' : 'AL DÍA',
         stColor: atrasado ? '#FF9B6A' : '#8FD6B2',
         stBg: atrasado ? 'rgba(255,155,106,.14)' : 'rgba(143,214,178,.12)',
         alerts: alerts,
-        proxImpStr: hasProx ? this._fmt(client.proxImp) : '—',
-        proxSub: hasProx ? (esSemanal ? 'Todos los ' + dowNamesC[client.proxDow != null ? client.proxDow : 0] + ' · próximo ' + effProxFecha : effProxFecha + ' · Pago mensual') + (client.proxDet ? ' · ' + client.proxDet : '') : 'Sin vencimientos programados',
+        proxImpStr: hasProx ? this._fmt(proxImpV) : '—',
+        proxSub: hasProx ? proxDesc || (esSemanal ? 'Todos los ' + dowNamesC[client.proxDow != null ? client.proxDow : 0] + ' · próximo ' + effProxFecha : effProxFecha + ' · Pago mensual') + (client.proxDet ? ' · ' + client.proxDet : '') : 'Sin vencimientos programados',
         proxChip: hasProx ? (atrasado ? 'VENCIDO' : dias === 0 ? 'HOY' : 'EN ' + dias + (dias === 1 ? ' DÍA' : ' DÍAS')) : '—',
         proxChipColor: atrasado ? '#D93025' : '#B0700F',
         proxChipBg: atrasado ? 'rgba(217,48,37,.12)' : 'rgba(176,112,15,.1)',
@@ -3381,7 +3507,10 @@ class Component extends DCLogic {
         score: '92', scoreLabel: 'Excelente',
         calcSaldo: this._fmt(Math.max(0, usado - pagoVal)),
         calcDisp: this._fmt(Math.min(lim, disp + pagoVal)),
-        calcCuota: hasProx ? effProxFecha + ' · ' + this._fmt(client.proxImp) : '—',
+        calcConCredito: lim > 0, calc4Label: lim > 0 ? 'NUEVO CRÉDITO DISPONIBLE' : 'CUOTAS QUE TE QUEDAN',
+        calc4: lim > 0 ? this._fmt(Math.min(lim, disp + pagoVal)) : String(Math.max(0, pendAll.length - this._cubre(pendAll, pagoVal).llenas)),
+        calcCubre: pagoVal > 0 ? this._cubre(pendAll, pagoVal).txt : 'Escribí un monto',
+        calcCuota: hasProx ? effProxFecha + ' · ' + this._fmt(proxImpV) : '—',
         simText: compraVal > 0
           ? (compraVal > disp
             ? 'Esa compra supera tu crédito disponible (' + this._fmt(disp) + '). Consultá con tu vendedor para ampliar el límite.'
@@ -3393,13 +3522,13 @@ class Component extends DCLogic {
           { label: 'DIRECCIÓN', value: client.dir || '—' },
           { label: 'TELÉFONO', value: clientKey },
           { label: 'CORREO', value: client.mail || '—' },
-          { label: 'VENDEDOR ASIGNADO', value: client.vend || '—' },
-          { label: 'LÍMITE DE CRÉDITO', value: this._fmt(lim) },
-          { label: 'DESCUENTO HABITUAL', value: client.desc ? client.desc + '%' : '—' },
-          { label: 'CONDICIÓN IVA', value: client.iva || '—' }
-        ],
+          { label: 'VENDEDOR ASIGNADO', value: client.vend || '—', interno: true },
+          { label: 'LÍMITE DE CRÉDITO', value: lim > 0 ? this._fmt(lim) : '—', interno: !(lim > 0) },
+          { label: 'DESCUENTO HABITUAL', value: client.desc ? client.desc + '%' : '—', interno: true },
+          { label: 'CONDICIÓN IVA', value: client.iva || '—', interno: true }
+        ].filter((r) => isAdmin || (!r.interno && r.value && r.value !== '—')),
         accesos: client.accesos || [],
-        payModalLine: hasProx ? 'Próximo vencimiento: ' + this._fmt(client.proxImp) + ' · ' + effProxFecha + '.' : 'Saldo pendiente: ' + this._fmt(usado) + '.',
+        payModalLine: hasProx ? (atrasado ? 'Vencido: ' : 'Próximo pago: ') + this._fmt(proxImpV) + ' · ' + effProxFecha + '. Saldo total: ' + this._fmt(usado) + '.' : 'Saldo pendiente: ' + this._fmt(usado) + '.',
         payHref: 'https://wa.me/5493814680653?text=' + encodeURIComponent('Hola ICLUB, soy ' + client.name + ' y quiero coordinar un pago (saldo: ' + this._fmt(usado) + ').')
       };
     }
@@ -5085,10 +5214,10 @@ class Component extends DCLogic {
       doLogout: () => this._logout(),
 
       navItems: [
-        ['dash', 'Inicio'], ['cuenta', 'Estado de cuenta'], ['compras', 'Compras'],
-        ['cuotas', 'Cuotas'], ['pagos', 'Pagos'], ['docs', 'Documentos'],
+        ['dash', 'Inicio'], ['cuotas', 'Cuotas'], ['pagos', 'Pagos'], ['ahorro', 'Mi plan de ahorro'],
+        ['compras', 'Compras'], ['docs', 'Documentos'], ['cuenta', 'Estado de cuenta'],
         ['calc', 'Calculadora'], ['perfil', 'Mi perfil']
-      ].map(([id, label]) => ({
+      ].filter(([id]) => id !== 'ahorro' || this._myAh().length > 0).map(([id, label]) => ({
         label: label, go: go(id),
         fw: view === id ? '700' : '500',
         color: view === id ? '#fff' : '#6E6E73',
@@ -5096,7 +5225,7 @@ class Component extends DCLogic {
       })),
       vDash: view === 'dash', vCuenta: view === 'cuenta', vCompras: view === 'compras',
       vCuotas: view === 'cuotas', vPagos: view === 'pagos', vDocs: view === 'docs',
-      vResumen: view === 'resumen', vCalc: view === 'calc', vPerfil: view === 'perfil',
+      vResumen: view === 'resumen', vCalc: view === 'calc', vPerfil: view === 'perfil', vAhorro: view === 'ahorro',
 
       search: this.state.search, filter: this.state.filter,
       setSearch: (e) => this.setState({ search: e.target.value }),
@@ -5111,7 +5240,7 @@ class Component extends DCLogic {
         const first = plans[0], q = first && first.pc.prox, def = q ? Math.round((q.req - q.paid) * 100) / 100 : first ? first.pc.pendiente : 0;
         const val = this.state.mpMonto != null ? this.state.mpMonto : (def ? String(Math.round(def)) : '');
         return {
-          mpOn: !!(client && !isAdmin && first), mpMonto: val, mpMsg: this.state.mpMsg || '', mpLabel: this.state.mpBusy ? 'Generando link…' : 'Pagar con Mercado Pago',
+          mpOn: !!(client && !isAdmin && first && this.state.mpAvail === true), mpMonto: val, mpMsg: this.state.mpMsg || '', mpLabel: this.state.mpBusy ? 'Generando link…' : 'Pagar con Mercado Pago',
           mpSub: q ? 'Cuota ' + q.n + ' de ' + first.pc.n + (first.pm.prodName ? ' · ' + first.pm.prodName : '') : 'Tu saldo pendiente',
           setMpMonto: (e) => this.setState({ mpMonto: e.target.value.replace(/[^\d.,]/g, ''), mpMsg: '' }),
           mpPay: async () => {
@@ -5123,7 +5252,9 @@ class Component extends DCLogic {
           }
         };
       })(),
-      openPay: () => this.setState({ payOpen: true, aliasCopied: false, mpMonto: null, mpMsg: '' }),
+      openPay: () => { this.setState({ payOpen: true, aliasCopied: false, mpMonto: null, mpMsg: '' });
+        /* Mercado Pago aparece solo si el cobro automático está instalado en la página (si no, el botón fallaría). */
+        if (this.state.mpAvail == null) fetch('/api/mp-link', { method: 'GET', cache: 'no-store' }).then((r) => this.setState({ mpAvail: r.status !== 404 })).catch(() => this.setState({ mpAvail: false })); },
       closePay: () => this.setState({ payOpen: false }),
       copyAliasLabel: this.state.aliasCopied ? '¡Copiado!' : 'Copiar',
       copyAlias: () => {

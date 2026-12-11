@@ -63,6 +63,41 @@
   ],
   "redirects": [
     {
+      "source": "/(.*)\\.(sql|cjs|md|sh|zip)",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/tests/(.*)",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/migraciones/(.*)",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/package.json",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/package-lock.json",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/LEEME-CAMBIOS.txt",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/RESULTADOS-PRUEBAS.txt",
+      "destination": "/",
+      "permanent": false
+    },
+    {
       "source": "/Inicio%20ICLUB.dc.html",
       "destination": "/",
       "permanent": false
@@ -205,7 +240,19 @@
         },
         {
           "key": "Permissions-Policy",
-          "value": "camera=(), microphone=(), geolocation=()"
+          "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000; includeSubDomains"
+        },
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin-allow-popups"
+        },
+        {
+          "key": "X-Permitted-Cross-Domain-Policies",
+          "value": "none"
         }
       ]
     },

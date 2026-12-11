@@ -12,8 +12,9 @@
   const ESTADOS = ['Usado premium', 'Usado', 'Nuevo sellado', 'Reacondicionado', 'Exhibición'];
   const GARANTIAS = ['Garantía iCLUB 1 mes', 'Garantía iCLUB 3 meses', 'Garantía iCLUB 6 meses', 'Garantía oficial 1 año', 'Sin garantía (no se muestra)'];
   const EST = { enviada: ['Enviada', 'brand'], respondio: ['Respondió', 'warn'], vendida: ['Vendida', 'good'], perdida: ['Perdida', 'muted'] };
-  /* Recargo por cantidad de cuotas (⚙️ Recargos). Por defecto: 2 cuotas +20%, el resto +95% (el coeficiente 1,95 de siempre). */
-  const DEF_REC = { 2: 20, 3: 95, 4: 95, 5: 95, 6: 95, 7: 95, 8: 95, 9: 95, 10: 95, 11: 95, 12: 95 };
+  /* Recargo por cantidad de cuotas (⚙️ Recargos). Por defecto: 1 cuota +10%, 2 cuotas +20%, el resto +95% (el coeficiente 1,95 de siempre). */
+  const DEF_REC = { 1: 10, 2: 20, 3: 95, 4: 95, 5: 95, 6: 95, 7: 95, 8: 95, 9: 95, 10: 95, 11: 95, 12: 95 };
+  const cqT = (n) => (Number(n) === 1 ? '1 cuota' : n + ' cuotas');
   const REDONDEOS = [[0, 'Sin redondeo'], [500, 'A $500'], [1000, 'A $1.000'], [5000, 'A $5.000']];
   A.cotCfg = () => { const c = (A.db && A.db.settings && A.db.settings.cot) || {}; return { rec: Object.assign({}, DEF_REC, c.rec || {}), ofrecer: Array.isArray(c.ofrecer) && c.ofrecer.length ? c.ofrecer.map(Number) : [3, 6, 9, 12], redondeo: c.redondeo != null ? Number(c.redondeo) : 500 }; };
   A.cotRecargo = (costo) => { const c = Number(costo) || 0; return c < 500 ? 50 : c < 800 ? 70 : 90; };
@@ -30,8 +31,8 @@
 
   /* ---------- Cálculo ---------- */
   A.cotCalc = (q) => {
-    const rate = Number(q.rate) || A.rate(), recT = q.rec || A.cotCfg().rec, red = Number(q.redondeo) || 0, man = q.manual || {}, cv = A.num(q.canje && q.canje.val), canjeArs = cv > 0 ? (q.canje.cur === 'USD' ? cv * rate : cv) : 0, entrega = A.num(q.entrega) || 0, presu = A.num(q.presu) || 0;
-    const planes = (q.planes || []).map(Number).filter((n) => n >= 2 && n <= 12).sort((a, b) => a - b);
+    const rate = Number(q.rate) || A.rate(), recT = Object.assign({}, A.cotCfg().rec, q.rec || {}), red = Number(q.redondeo) || 0, man = q.manual || {}, cv = A.num(q.canje && q.canje.val), canjeArs = cv > 0 ? (q.canje.cur === 'USD' ? cv * rate : cv) : 0, entrega = A.num(q.entrega) || 0, presu = A.num(q.presu) || 0;
+    const planes = (q.planes || []).map(Number).filter((n) => n >= 1 && n <= 12).sort((a, b) => a - b);
     const eqs = (q.eqs || []).map((e, idx) => Object.assign({}, e, { idx })).filter((e) => String(e.modelo || '').trim() || A.num(e.costo) > 0).map((e) => {
       const costo = A.num(e.costo) || 0, auto = r2(costo + A.cotRecargo(costo)), usdEq = String(e.precio || '').trim() !== '' ? r2(A.num(e.precio)) : auto, rec = r2(usdEq - costo);
       /* Accesorios que van con el equipo (cargador original, funda, templado…): suman su precio de venta y su costo. */
@@ -66,7 +67,7 @@
       if (q.verContado !== false || !e.cuotas.length) L.push('💵 Contado: *' + usdT(e.usd) + '* (' + ars(e.contado) + ')');
       if ((k.canjeArs > 0 || k.entrega > 0) && e.saldo > 0) L.push('➡️ Saldo: *' + ars(e.saldo) + '*');
       if (e.cuotas.length) { const mc = e.cuotas.find((c) => c.n === e.principal) || e.cuotas[0];
-        L.push('👉 ' + (k.entrega > 0 ? 'Entregás *' + ars(k.entrega) + '* y ' : '') + '*' + mc.n + ' cuotas de ' + ars(mc.cuota) + '*' + (q.semanal !== false ? ' (o ' + mc.ns + ' semanales de ' + ars(mc.sem) + ')' : ''));
+        L.push('👉 ' + (k.entrega > 0 ? 'Entregás *' + ars(k.entrega) + '* y ' : '') + '*' + cqT(mc.n) + ' de ' + ars(mc.cuota) + '*' + (q.semanal !== false ? ' (o ' + mc.ns + ' semanales de ' + ars(mc.sem) + ')' : ''));
         const otras = e.cuotas.filter((c) => c !== mc); if (otras.length) L.push('💳 También: ' + otras.map((c) => c.n + ' × ' + ars(c.cuota) + (q.semanal !== false ? ' (' + c.ns + ' sem. de ' + ars(c.sem) + ')' : '')).join('  ·  ')); }
       L.push('');
     });
@@ -123,8 +124,8 @@
         if (k.entrega > 0) { const half = iw / 2 - 20, rx = ix + iw / 2 + 20;
           T(g, 'Entregás', ix, yy + 30 * s, 30 * s, GR, 500); T(g, ars(k.entrega), ix, yy + 118 * s, 84 * s, INK, 700, 'left', half);
           g.strokeStyle = LINE; g.lineWidth = 2; g.beginPath(); g.moveTo(ix + iw / 2, yy + 6 * s); g.lineTo(ix + iw / 2, yy + 150 * s); g.stroke();
-          T(g, 'y ' + m.n + ' cuotas de', rx, yy + 30 * s, 30 * s, GR, 500, 'left', half); T(g, ars(m.cuota), rx, yy + 118 * s, 84 * s, ACC, 700, 'left', half); yy += 176 * s; }
-        else { T(g, m.n + ' cuotas de', ix, yy + 30 * s, 32 * s, GR, 500); T(g, ars(m.cuota), ix, yy + 128 * s, 100 * s, ACC, 700, 'left', iw); yy += 168 * s; }
+          T(g, 'y ' + cqT(m.n) + ' de', rx, yy + 30 * s, 30 * s, GR, 500, 'left', half); T(g, ars(m.cuota), rx, yy + 118 * s, 84 * s, ACC, 700, 'left', half); yy += 176 * s; }
+        else { T(g, cqT(m.n) + ' de', ix, yy + 30 * s, 32 * s, GR, 500); T(g, ars(m.cuota), ix, yy + 128 * s, 100 * s, ACC, 700, 'left', iw); yy += 168 * s; }
         if (sem) { T(g, 'o ' + m.ns + ' pagos semanales de ' + ars(m.sem), ix, yy + 22 * s, 36 * s, INK, 500, 'left', iw); yy += 52 * s; }
         if (verCont) { T(g, 'Contado ' + usdT(e.usd) + '  ·  ' + ars(e.contado), ix, yy + 34 * s, 30 * s, GR, 400, 'left', iw); yy += 56 * s; }
       } else { T(g, 'Precio de contado', ix, yy + 30 * s, 30 * s, GR, 500); T(g, usdT(e.usd), ix, yy + 118 * s, 84 * s, INK, 700, 'left', iw / 2); T(g, ars(e.contado), ix + iw / 2, yy + 118 * s, 44 * s, GR, 400, 'left', iw / 2); yy += 170 * s; }
@@ -167,7 +168,7 @@
       '<div class="cq-sec"><div class="cq-h"><b>1</b> Cliente</div><div class="cq-row"><label class="f grow">Nombre' + inp('name', q.name, ' list="cotClients" autocomplete="off" placeholder="Buscá un cliente o escribí el nombre"') + '</label><label class="f cq-tel">WhatsApp' + inp('phone', q.phone, ' inputmode="tel" placeholder="381…"') + '</label></div></div>' +
       '<div class="cq-sec"><div class="cq-h"><b>2</b> Equipos <small>hasta 3 · ★ = recomendado</small></div>' + q.eqs.map((e, i) => eqRow(e, i, q)).join('') + (q.eqs.length < 3 ? '<button type="button" class="cq-add" data-act="cot-agregar">+ Comparar con otro equipo</button>' : '') + '</div>' +
       /* Pago: a la vista solo lo que se usa siempre (adelanto y cuotas). Lo demás se abre cuando hace falta. */
-      '<div class="cq-sec"><div class="cq-h"><b>3</b> Pago</div><div class="cq-row"><label class="f cq-num">Adelanto $' + inp('entrega', q.entrega, ' inputmode="decimal" placeholder="0"') + '</label><div class="cq-planes"><span class="small strong">Cuotas</span>' + [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => '<button type="button" data-act="cot-plan" data-n="' + n + '" class="' + (q.planes.includes(n) ? 'on' : '') + '" title="+' + esc((q.rec || {})[n]) + '%">' + n + '</button>').join('') + '</div></div>' +
+      '<div class="cq-sec"><div class="cq-h"><b>3</b> Pago</div><div class="cq-row"><label class="f cq-num">Adelanto $' + inp('entrega', q.entrega, ' inputmode="decimal" placeholder="0"') + '</label><div class="cq-planes"><span class="small strong">Cuotas</span>' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => '<button type="button" data-act="cot-plan" data-n="' + n + '" class="' + (q.planes.includes(n) ? 'on' : '') + '" title="+' + esc((q.rec || {})[n]) + '%">' + n + '</button>').join('') + '</div></div>' +
       '<details class="cq-opts cq-o" data-o="canje"' + (q.oCanje || A.num(q.canje.val) > 0 ? ' open' : '') + '><summary>🔁 Le tomo un equipo (canje)' + (A.num(q.canje.val) > 0 ? ' · ' + esc(q.canje.desc || 'equipo') + ' ' + esc(q.canje.cur === 'USD' ? 'USD ' + q.canje.val : ars(A.num(q.canje.val))) : '') + '</summary><div class="cq-canje">' + inp('canje.desc', q.canje.desc, ' placeholder="¿Qué entrega? Ej: iPhone 11" aria-label="Qué entrega"') + inp('canje.val', q.canje.val, ' inputmode="decimal" placeholder="Le tomo…" aria-label="Valor de toma"') + sel('canje.cur', ['ARS', 'USD'], q.canje.cur) + '</div></details>' +
       '<details class="cq-opts cq-o" data-o="opts"' + (q.opts ? ' open' : '') + '><summary>⚙️ Más opciones · dólar ' + esc(ars(A.num(q.rate))) + (q.semanal !== false ? ' · con semanal' : '') + (q.verContado === false ? ' · sin contado' : '') + '</summary>' +
         '<div class="cq-grid4"><label class="f">Dólar del día' + inp('rate', q.rate, ' inputmode="decimal"') + '</label><label class="f">Puede pagar por mes $' + inp('presu', q.presu, ' inputmode="decimal" placeholder="opcional"') + '</label><label class="f cq-num">Válida (horas)' + inp('horas', q.horas, ' inputmode="numeric"') + '</label><label class="f">Redondear cuotas<select data-cot="redondeo">' + REDONDEOS.map((r) => '<option value="' + r[0] + '"' + (Number(q.redondeo) === r[0] ? ' selected' : '') + '>' + r[1] + '</option>').join('') + '</select></label></div>' +
@@ -211,7 +212,7 @@
 
   /* ---------- Convertir en venta ---------- */
   A.cotVender = (id) => { const c = list().find((x) => x.id === id); if (!c) return; const k = A.cotCalc(migrar(A.clone(c.data)));
-    A.modal('Pasar a venta · ' + c.name, '<form id="cotVentaForm" class="grid" data-id="' + esc(id) + '"><label class="f">Equipo<select name="eq">' + k.eqs.map((e, i) => '<option value="' + i + '"' + (e.reco ? ' selected' : '') + '>' + esc(nombreEq(e) + ' · ' + usdT(e.usd)) + '</option>').join('') + '</select></label><label class="f">Cómo paga<select name="forma"><option value="contado">Contado</option>' + k.planes.map((n) => '<option value="' + n + '">' + n + ' cuotas</option>').join('') + '</select></label><p class="small muted">Se abre Registrar venta con todo cargado (cliente, equipo, precio, canje y cuotas). Revisás y confirmás ahí.</p><button class="btn-good">Pasar a Registrar venta</button></form>', { noFocus: true }); };
+    A.modal('Pasar a venta · ' + c.name, '<form id="cotVentaForm" class="grid" data-id="' + esc(id) + '"><label class="f">Equipo<select name="eq">' + k.eqs.map((e, i) => '<option value="' + i + '"' + (e.reco ? ' selected' : '') + '>' + esc(nombreEq(e) + ' · ' + usdT(e.usd)) + '</option>').join('') + '</select></label><label class="f">Cómo paga<select name="forma"><option value="contado">Contado</option>' + k.planes.map((n) => '<option value="' + n + '">' + cqT(n) + '</option>').join('') + '</select></label><p class="small muted">Se abre Registrar venta con todo cargado (cliente, equipo, precio, canje y cuotas). Revisás y confirmás ahí.</p><button class="btn-good">Pasar a Registrar venta</button></form>', { noFocus: true }); };
   const aVenta = (c, ei, forma) => { const q = migrar(A.clone(c.data)), k = A.cotCalc(q), e = k.eqs[ei]; if (!e) throw Error('Equipo inválido.'); const pos = A.pos; pos.reset();
     const ph = d10(c.phone), key = Object.keys(A.db.clients || {}).find((p) => ph && d10(p) === ph);
     if (key) pos.client = key; else { pos.newClient = true; pos.nc.name = c.name; pos.nc.phone = String(c.phone || '').replace(/\D/g, ''); }

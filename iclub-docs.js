@@ -6,7 +6,7 @@
   const C = { navy: [11, 18, 32], navy2: [22, 33, 56], ink: [17, 24, 39], muted: [107, 114, 128], light: [156, 163, 175], line: [229, 231, 235], soft: [244, 246, 250], blue: [10, 132, 255], blueSoft: [230, 241, 255], green: [22, 163, 74], greenSoft: [220, 252, 231], red: [220, 38, 38], redSoft: [254, 226, 226], amber: [217, 119, 6], amberSoft: [254, 243, 199], white: [255, 255, 255] };
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const nf0 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 }), nf2 = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const money = (n) => { const v = r2(n), neg = v < 0, a = Math.abs(v); return (neg ? '− ' : '') + '$ ' + (Math.abs(a - Math.round(a)) < 0.005 ? nf0.format(Math.round(a)) : nf2.format(a)); };
+  const money = (n) => { const v = r2(n), neg = v < 0, a = Math.abs(v); return (neg ? '- ' : '') + '$ ' + (Math.abs(a - Math.round(a)) < 0.005 ? nf0.format(Math.round(a)) : nf2.format(a)); };
   const productOf = (m) => (m && (m.prodName || String(m.det || m.doc || '').split(' · ')[0])) || 'Compra';
   const parse = (s) => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(s || '')); return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null; };
   const balanceOf = (movs) => r2(movs.reduce((a, m) => a - Number(m.imp || 0), 0));
@@ -208,7 +208,7 @@ const proxTxt = (q) => { const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const
 
   /* ---------- Recibo de pago ---------- */
   function pago(db, phone, idx) {
-    const c = db.clients[phone], m = c.movs[idx], pm = c.movs.find((x) => x.tipo === 'Compra' && x.doc === m.plan) || null;
+    const c = db.clients[phone], m = c.movs[idx], pm = c.movs.find((x) => x.tipo === 'Compra' && ((m.plan && x.doc === m.plan) || (m.grp && x.grp === m.grp))) || null;
     const d = setup(db, 'Comprobante de pago', m.doc || 'Recibo', m.f);
     const after = c.movs.slice(0, idx + 1), saldoCuenta = balanceOf(after);
     const pcB = pm && pm.finan ? plan(c, pm, idx - 1) : null, pcA = pm && pm.finan ? plan(c, pm, idx) : null;
@@ -223,7 +223,11 @@ const proxTxt = (q) => { const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const
     const prox = pcA && pcA.prox;
     if (prox) d.paragraph(proxTxt(prox), 9.4, C.ink);
     comisiones(d, db, phone, idx);
-    d.totals([['Total de la compra', pm ? money(-pm.imp) : '—'], ['Este pago', money(m.imp)], ['Saldo de esta compra', money(Math.max(0, saldoCompra)), saldoCompra > 0.005 ? null : null], Object.assign(['Saldo total de tu cuenta', money(Math.max(0, saldoCuenta))], { strong: true })]);
+    { /* Total - lo pagado antes - este pago = saldo de la compra: que la cuenta cierre a la vista. */
+      const tl = [];
+      if (pm) { const antes = r2(-Number(pm.imp) - Number(m.imp) - saldoCompra); tl.push(['Total de la compra', money(-pm.imp)]); if (antes > 0.5) tl.push(['Ya pagado antes', '- ' + money(antes)]); tl.push(['Este pago', '- ' + money(m.imp)]); tl.push(Object.assign(['Saldo de esta compra', money(Math.max(0, saldoCompra))], { strong: true })); if (Math.abs(saldoCuenta - saldoCompra) > 0.5) tl.push(['Saldo total de tu cuenta (todas tus compras)', money(Math.max(0, saldoCuenta))]); }
+      else tl.push(['Este pago', money(m.imp)], Object.assign(['Saldo total de tu cuenta', money(Math.max(0, saldoCuenta))], { strong: true }));
+      d.totals(tl); }
     if (prox) { /* ya indicada arriba */ }
     else if (saldoCompra <= 0.005 && pm) d.paragraph('¡Esta compra quedó totalmente pagada! Gracias por confiar en nosotros.', 9.4, C.green);
     if (saldoCuenta > 0.005) d.payBox();
@@ -247,24 +251,33 @@ const proxTxt = (q) => { const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const
     const snap = v && v.itemSnapshot || {};
     d.boxes([{ title: 'Cliente', rows: clientRows(c, phone) }, { title: 'Equipo', rows: [['Producto', snap.name || productOf(m)], ['Detalle', snap.spec || ''], ['IMEI / serie', snap.imei || '']].concat(snap.cargador ? [['Cargador', snap.cargador]] : []).concat(snap.chequeo ? [['Chequeo', snap.chequeo]] : []).concat(snap.regalos ? [['Regalos', snap.regalos]] : []).concat([['Entrega', v ? (v.delivered ? 'Entregado' : 'Pendiente de entrega') : ''], ['Comprobante', m.doc]]) }]);
     if ((m.prods || []).length > 1) { d.section('Productos'); d.table([{ label: 'Producto', w: 120 }, { label: 'Cantidad', w: 30, align: 'right' }], m.prods.map((p) => [p.name, p.qty])); }
+    /* Lo que entregó el día de la compra: el equipo en parte de pago y la plata del adelanto (efectivo o transferencia). */
+    const adelMovs = m.grp ? c.movs.filter((x) => x.tipo === 'Pago' && x.adel && x.grp === m.grp) : [];
+    const tradeV = r2((v && Number(v.tradeValue)) || adelMovs.filter((x) => /plan canje/i.test(x.met || '')).reduce((a, x) => a + Number(x.imp), 0));
+    const adelV = r2((m.finan && Number(m.finan.adel)) || adelMovs.filter((x) => !/plan canje/i.test(x.met || '')).reduce((a, x) => a + Number(x.imp), 0));
+    const adelMed = [...new Set(adelMovs.filter((x) => !/plan canje/i.test(x.met || '')).map((x) => (x.efec != null ? 'efectivo y transferencia' : String(x.met || 'efectivo').toLowerCase())))].join(' y ') || 'efectivo';
+    const tradeNom = v && v.tradeSnapshot && v.tradeSnapshot.name ? ' (' + v.tradeSnapshot.name + ')' : '';
+    const cashV = v && Number(v.cashArs) > 0 ? Number(v.cashArs) : total, aFin = r2(cashV - tradeV - adelV), finTot = pc && !pc.esContado ? r2(pc.n * pc.cuotaImp) : 0, recargo = finTot ? r2(finTot - aFin) : 0;
     const cond = [];
     if (v && Number(v.cashArs) && Number(v.cashArs) !== total) cond.push(['Precio de contado', money(v.cashArs)]);
-    if (v && Number(v.tradeValue)) cond.push(['Equipo entregado en parte de pago' + (v.tradeSnapshot && v.tradeSnapshot.name ? ' (' + v.tradeSnapshot.name + ')' : ''), money(v.tradeValue)]);
-    if (m.finan && Number(m.finan.adel)) cond.push(['Adelanto', money(m.finan.adel)]);
-    if (pc && !pc.esContado) { cond.push(['Monto financiado en ' + pc.n + ' cuotas ' + (pc.freq === 'Semanal' ? 'semanales' : 'mensuales'), money(pc.base)]); }
+    if (tradeV) cond.push(['Equipo entregado en parte de pago' + tradeNom, money(tradeV)]);
+    if (adelV) cond.push(['Entregó en ' + adelMed, money(adelV)]);
+    if (pc && !pc.esContado) { if (tradeV || adelV) cond.push(['Saldo a financiar', money(aFin)]); if (recargo > 0.5) cond.push(['Recargo por financiar', money(recargo)]); cond.push([pc.n + ' cuotas ' + (pc.freq === 'Semanal' ? 'semanales' : 'mensuales') + ' de ' + money(pc.cuotaImp), money(finTot)]); }
     if (cond.length) { d.section('Condiciones de la compra'); d.table([{ label: 'Concepto', w: 95 }, { label: 'Importe', w: 75, align: 'right', bold: true }], cond); }
     if (pc) { d.section('Plan de cuotas'); d.progress(pc.pagadas, pc.n, 'Avance del plan'); cuotasTable(d, pc); pagosTable(d, pc); if (!devuelta) d.countdown(pc); }
     const movRows = pagos.map((x) => [x.f, x.doc || '', x.efec != null ? 'Combinado' : (x.met || ''), x.det || '', money(x.imp)]).concat(creditos.map((x) => [x.f, x.doc || '', 'Nota de crédito', x.det || '', money(x.imp)])).concat(reint.map((x) => [x.f, x.doc || '', 'Reintegro', x.det || '', money(x.imp)]));
     if (movRows.length) { d.section('Pagos y créditos registrados'); movRows.sort((a, b) => (parse(a[0]) || 0) - (parse(b[0]) || 0)); d.table([{ label: 'Fecha', w: 24 }, { label: 'Número', w: 36 }, { label: 'Medio', w: 28 }, { label: 'Detalle', w: 54 }, { label: 'Importe', w: 28, align: 'right', bold: true }], movRows); }
     /* Total de la compra al final, detallado: contado, parte de pago, adelanto, financiado, recargo y total. */
-    const cash = v && Number(v.cashArs) > 0 ? Number(v.cashArs) : total, lines = [];
-    if (Math.abs(cash - total) > 0.5 || (pc && !pc.esContado)) {
-      lines.push(['Precio de contado', money(cash)]);
-      if (v && Number(v.tradeValue)) lines.push(['Parte de pago (equipo)', '− ' + money(v.tradeValue)]);
-      if (m.finan && Number(m.finan.adel)) lines.push(['Adelanto', '− ' + money(m.finan.adel)]);
-      if (pc && !pc.esContado) { const fin = r2(cash - (Number(v && v.tradeValue) || 0) - (Number(m.finan && m.finan.adel) || 0)); if (fin > 0.5 && (Number(v && v.tradeValue) || Number(m.finan && m.finan.adel))) lines.push(['A financiar', money(fin)]); lines.push([pc.n + ' cuotas de', money(pc.cuotaImp)]); }
+    /* La cuenta paso a paso: contado - equipo - adelanto = saldo a financiar; + recargo = cuotas; y el total. */
+    const lines = [];
+    if (Math.abs(cashV - total) > 0.5 || (pc && !pc.esContado)) {
+      lines.push(['Precio de contado', money(cashV)]);
+      if (tradeV) lines.push(['Entregó su equipo' + tradeNom, '- ' + money(tradeV)]);
+      if (adelV) lines.push(['Entregó en ' + adelMed, '- ' + money(adelV)]);
+      if (pc && !pc.esContado) { if (tradeV || adelV) lines.push(['Saldo a financiar', money(aFin)]); if (recargo > 0.5) lines.push(['Recargo por financiar', '+ ' + money(recargo)]); lines.push([pc.n + ' cuotas de ' + money(pc.cuotaImp), money(finTot)]); }
     }
-    lines.push(Object.assign(['Total de la compra', money(total)], { strong: true }), ['Pagado', money(pagado)]); if (nc) lines.push(['Notas de crédito', money(nc)]); if (ri) lines.push(['Reintegrado', money(-ri)]);
+    const pagCuotas = r2(pagado - tradeV - adelV);
+    lines.push(Object.assign(['Total de la compra', money(total)], { strong: true }), ['Ya pagó' + ((tradeV || adelV) && pagCuotas > 0.5 ? ' (entrega + ' + money(pagCuotas) + ' de cuotas)' : (tradeV || adelV) ? ' (lo que entregó)' : ''), money(pagado)]); if (nc) lines.push(['Notas de crédito', money(nc)]); if (ri) lines.push(['Reintegrado', money(-ri)]);
     if (pc && pc.prox && !devuelta) d.paragraph(proxTxt(pc.prox), 9.4, C.ink);
     lines.push(Object.assign(['Saldo pendiente', money(saldo)], { strong: true })); d.totals(lines);
     if (saldo > 0.005 && !devuelta) d.payBox();
@@ -406,7 +419,7 @@ const proxTxt = (q) => { const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const
     d.hero('Entregamos tu ' + (u.name || p.equipo || 'equipo'), e.precioArs || apArs, 'Pagaste ' + money(apArs) + ' con el plan (' + usdF(e.aportadoUsd || 0) + ')' + (e.saldoArs > 0.5 ? ' · saldo ' + money(e.saldoArs) : ''), 'Entregado', 'good');
     const det = [['Modelo', u.name || p.equipo || ''], ['Detalle', u.spec || ''], ['Color', u.color || p.color || ''], ['IMEI / serie', u.imei || u.serie || ''], ['N° de motor', u.motor || ''], ['N° de chasis', u.chasis || ''], ['Dominio', u.dominio || '']];
     d.boxes([{ title: 'Cliente', rows: ahorroRows(x) }, { title: 'Unidad entregada', rows: det }]);
-    d.boxes([{ title: 'Cómo se pagó', rows: [['Aportes en pesos', money(e.planArs || 0)], ['Equipos en canje', e.canjeArs ? money(e.canjeArs) : ''], ['Bonificación', e.bonif ? '− ' + money(e.bonif) : ''], ['Gastos de entrega', e.gastos ? money(e.gastos) + (e.gastosDet ? ' (' + e.gastosDet + ')' : '') : ''], ['Saldo', e.saldoArs > 0.5 ? money(e.saldoArs) + (e.fin ? ' en ' + e.fin.n + ' cuotas de ' + money(e.fin.cuota) : ' · ' + (e.metodo || 'pagado')) : 'Sin saldo']] },
+    d.boxes([{ title: 'Cómo se pagó', rows: [['Aportes en pesos', money(e.planArs || 0)], ['Equipos en canje', e.canjeArs ? money(e.canjeArs) : ''], ['Bonificación', e.bonif ? '- ' + money(e.bonif) : ''], ['Gastos de entrega', e.gastos ? money(e.gastos) + (e.gastosDet ? ' (' + e.gastosDet + ')' : '') : ''], ['Saldo', e.saldoArs > 0.5 ? money(e.saldoArs) + (e.fin ? ' en ' + e.fin.n + ' cuotas de ' + money(e.fin.cuota) : ' · ' + (e.metodo || 'pagado')) : 'Sin saldo']] },
       { title: 'Entrega', rows: [['Fecha', e.f || ''], ['Comprobante', e.invoice || ''], ['Entregó', e.by || ''], ['Plan', usdF(p.usd) + ' en ' + (p.pagos || p.meses || '') + ' pagos']] }]);
     d.totals([Object.assign(['Precio final', money(e.precioArs || 0)], { strong: true }), ['Pagado con el plan', money(apArs + (e.canjeArs ? 0 : 0))], ['Saldo', money(e.saldoArs || 0)]]);
     if (x.cond && x.cond.entrega) d.paragraph(x.cond.entrega, 8.8, C.ink);

@@ -1,0 +1,12 @@
+# Archivos internos: no se publican en la página (pruebas, base de datos, notas).
+tests
+migraciones
+*.sql
+*.cjs
+*.md
+*.sh
+*.zip
+package.json
+package-lock.json
+LEEME-CAMBIOS.txt
+RESULTADOS-PRUEBAS.txt

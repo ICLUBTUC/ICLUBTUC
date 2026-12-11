@@ -401,3 +401,13 @@ body.esp-alt .side .logo span:not(.esp-name),body.esp-alt .topbar .esp-car{color
 .cq-panel select.cq-accsel{width:auto;max-width:100%;min-height:34px;font-size:13px;border-radius:999px;padding:0 10px}
 /* Compra de stock pagada con varias cuentas */
 .pg-extra{display:grid;gap:6px;margin-top:8px}.pg-row{display:grid;grid-template-columns:minmax(0,1fr) 140px auto;gap:6px;align-items:center}.pg-row select,.pg-row input{min-height:38px}.pg-add{margin-top:6px}.pg-sum{margin:6px 0 0}
+
+/* Plan de ahorro · Fase 2: buscador, filtros y avisos */
+.ah-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 12px}
+.ah-tools input[type=search]{flex:1 1 240px;min-width:0}
+.ah-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ah-chips button.chipbtn{font:inherit;font-size:13px;font-weight:600;border:1px solid #d9dee7!important;background:#fff!important;color:#1d1d1f!important;border-radius:999px;padding:7px 13px;min-height:0;cursor:pointer;box-shadow:none}
+.ah-chips button.chipbtn.on{background:#1d1d1f!important;color:#fff!important;border-color:#1d1d1f!important}
+.ah-avisos{border-left:4px solid #b0700f}
+.ah-plan[hidden],.ah-vacio[hidden]{display:none!important}
+.ah-vacio{padding:18px;text-align:center}

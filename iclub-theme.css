@@ -1,0 +1,124 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+/* ICLUB · Tema visual 2026 (solo cómo se ve: no cambia ninguna función).
+   Se carga después de iclub-app.css. Para volver al diseño anterior alcanza con sacar esta hoja de gestion.html. */
+:root{
+  --bg:#f5f6f8;--card:#fff;--ink:#0b1220;--ink2:#2b3546;--muted:#6b7487;--line:#e6e8ee;--soft:#f2f4f7;
+  --brand:#0a7cff;--brand-d:#0062d6;--good:#118a4e;--good-bg:#e3f6ec;--bad:#c42b2b;--bad-bg:#fdecec;--warn:#a85d06;--warn-bg:#fdf3e1;--info:#1f56d6;--info-bg:#e9f0ff;
+  --radius:18px;
+  --hair:rgba(11,18,32,.07);
+  --shadow:0 1px 2px rgba(11,18,32,.04),0 6px 20px -10px rgba(11,18,32,.10);
+  --shadow-hi:0 2px 4px rgba(11,18,32,.05),0 18px 40px -16px rgba(11,18,32,.20);
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+body.app{font-family:"Inter","Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:radial-gradient(1200px 600px at 100% -10%,#eef3ff 0,rgba(238,243,255,0) 60%),var(--bg);background-attachment:fixed;font-feature-settings:"ss01","cv11";letter-spacing:-.003em;text-rendering:optimizeLegibility}
+body.app ::selection{background:rgba(10,124,255,.18)}
+.app :focus-visible{outline:2.5px solid rgba(10,124,255,.55);outline-offset:2px;border-radius:10px}
+
+/* Números: misma anchura por dígito para que las columnas de plata queden alineadas */
+.kpi .num,.cap-amt,.cap-total,table td.num,.sum-line b,.num,.cuota-imp,.money{font-variant-numeric:tabular-nums}
+
+/* Barra lateral: oscura, sobria; la sección activa con una línea de color (estilo tableros profesionales) */
+.side{background:#0a0e17;background-image:radial-gradient(420px 260px at 0 0,rgba(10,124,255,.16),rgba(10,124,255,0) 70%);border-right:1px solid rgba(255,255,255,.05);padding:24px 12px}
+.side .logo{letter-spacing:-.045em}
+.side a.nav,.side summary.nav-gh{font-size:14px;font-weight:550;color:#9aa4b8;padding:10px 12px;border-radius:10px;transition:background .2s var(--ease),color .2s var(--ease)}
+.side a.nav:hover,.side summary.nav-gh:hover{background:rgba(255,255,255,.05);color:#fff}
+.side a.nav{position:relative}
+.side a.nav.on{background:rgba(255,255,255,.09);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.side a.nav.on::after{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:3px;background:linear-gradient(180deg,#4da3ff,#0a7cff);box-shadow:0 0 12px rgba(77,163,255,.7)}
+.side .nav-g.has-on>summary{color:#fff}
+.side .nav-g>a.nav{font-size:13.5px;font-weight:500}
+.side a.nav-cap b{font-variant-numeric:tabular-nums}
+.side .nav-label{letter-spacing:.16em;color:#55607a}
+.side .foot{border-top-color:rgba(255,255,255,.06)}
+.side .foot button{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.06);transition:background .2s var(--ease)}.side .foot button:not(:disabled):hover{background:rgba(255,255,255,.12);box-shadow:none}
+.topbar{background:rgba(10,14,23,.92);backdrop-filter:saturate(1.4) blur(12px);-webkit-backdrop-filter:saturate(1.4) blur(12px)}
+
+/* Encabezado de cada pantalla */
+.page-head{margin-bottom:24px;padding-bottom:20px;border-bottom:1px solid var(--hair)}
+body.app h1,body.app .page-head h1{font-family:"Inter",sans-serif;font-weight:750;letter-spacing:-.04em;line-height:1.05}
+.page-head h1{font-size:clamp(28px,3.2vw,36px)}
+.page-head p{font-size:14.5px;color:var(--muted);margin-top:7px}
+
+/* Tarjetas */
+.card,.kpi{border:1px solid var(--hair);box-shadow:var(--shadow);transition:box-shadow .3s var(--ease),transform .3s var(--ease),border-color .3s var(--ease)}
+.card{padding:22px}
+.card:hover{box-shadow:var(--shadow-hi)}
+.card h2{font-size:17px;font-weight:700;letter-spacing:-.025em}
+.card-head{margin-bottom:16px}
+.kpi{padding:20px 22px;gap:6px}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--shadow-hi)}
+.kpi .lbl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.kpi .num{font-family:"Inter",sans-serif;font-weight:750;letter-spacing:-.04em}
+body.app .cap-total,body.app .cap-amt,body.app .side a.nav-cap b{font-family:"Inter",sans-serif;letter-spacing:-.03em}
+.kpi.dark{background:linear-gradient(160deg,#0b1220,#18233a);border-color:transparent}
+.kpi.brand{background:linear-gradient(135deg,#0a7cff,#3b5bfd)}
+
+/* Botones */
+.app button,.app .btn{border-radius:11px;font-weight:600;transition:transform .15s var(--ease),box-shadow .2s var(--ease),background .2s var(--ease),filter .2s var(--ease),border-color .2s var(--ease);letter-spacing:-.005em}
+.app button:not(:disabled):hover,.app .btn:hover{filter:none;transform:translateY(-1px);box-shadow:0 8px 18px -10px rgba(11,18,32,.45)}
+.app button:not(:disabled):active,.app .btn:active{transform:translateY(0) scale(.98);box-shadow:none}
+.app .btn-2,.app button.btn-2{border-color:var(--line);box-shadow:0 1px 1px rgba(11,18,32,.03)}
+.app .btn-2:hover,.app button.btn-2:not(:disabled):hover{background:#fff;border-color:#c9cfdb;box-shadow:0 6px 14px -10px rgba(11,18,32,.3)}
+.app .btn-brand{background:linear-gradient(180deg,#1a86ff,#0a6ff0)}
+.app .btn-good{background:linear-gradient(180deg,#169a58,#0f8248)}
+.app .btn-wa{background:linear-gradient(180deg,#22b35e,#159447)}
+.app .btn-link:hover{transform:none;box-shadow:none}
+
+/* Campos */
+.app input,.app select,.app textarea{background:#fbfcfd;border-color:var(--line);transition:border-color .2s var(--ease),box-shadow .2s var(--ease),background .2s var(--ease)}
+.app input:hover,.app select:hover,.app textarea:hover{border-color:#cdd3de}
+.app input:focus,.app select:focus,.app textarea:focus{background:#fff;border-color:var(--brand);box-shadow:0 0 0 4px rgba(10,124,255,.12)}
+.app input::placeholder,.app textarea::placeholder{color:#a3aab8}
+
+/* Listas, tablas y pestañas */
+.item{border-top-color:#f0f2f5;transition:background .2s var(--ease)}
+.list .item:hover{background:linear-gradient(90deg,rgba(242,244,247,.0),rgba(242,244,247,.9) 12%,rgba(242,244,247,.9) 88%,rgba(242,244,247,0))}
+table th{font-size:11.5px;letter-spacing:.08em;color:#7a8396}
+table tbody tr{transition:background .15s var(--ease)}
+table tbody tr:hover{background:#f7f8fb}
+.tabs{gap:6px;border-bottom-color:var(--line)}
+.tabs a{transition:color .2s var(--ease),border-color .2s var(--ease)}
+.tabs a:hover{color:var(--ink)}
+
+/* Etiquetas de estado */
+.chip{font-weight:700;letter-spacing:.005em;padding:4px 11px;box-shadow:inset 0 0 0 1px rgba(11,18,32,.04)}
+.chip.good{box-shadow:inset 0 0 0 1px rgba(17,138,78,.14)}.chip.bad{box-shadow:inset 0 0 0 1px rgba(196,43,43,.14)}.chip.warn{box-shadow:inset 0 0 0 1px rgba(168,93,6,.14)}.chip.info{box-shadow:inset 0 0 0 1px rgba(31,86,214,.14)}
+
+/* Avisos */
+.note{border-radius:14px;border:1px solid rgba(31,86,214,.10)}
+.note.bad{border-color:rgba(196,43,43,.14)}.note.warn{border-color:rgba(168,93,6,.16)}.note.good{border-color:rgba(17,138,78,.14)}
+
+/* Ventanas */
+dialog.modal{border-radius:24px;box-shadow:0 40px 100px -20px rgba(11,18,32,.45),0 0 0 1px rgba(11,18,32,.06)}
+dialog.modal::backdrop{background:rgba(11,18,32,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+dialog.modal[open]{animation:icModal .34s var(--ease) both}
+dialog.modal[open]::backdrop{animation:icFade .3s ease both}
+
+/* Mensajes cortos */
+.toast{border-radius:16px;padding:14px 20px;background:rgba(11,18,32,.94);backdrop-filter:blur(10px);box-shadow:0 20px 50px -12px rgba(0,0,0,.45);animation:icToast .38s var(--ease) both}
+
+/* Entrada al cambiar de pantalla (solo al navegar, no al guardar) */
+#view.v-enter>.page-head{animation:icRise .5s var(--ease) both}
+#view.v-enter>*:not(.page-head){animation:icRise .55s var(--ease) both}
+#view.v-enter>*:nth-child(2){animation-delay:.04s}#view.v-enter>*:nth-child(3){animation-delay:.08s}#view.v-enter>*:nth-child(4){animation-delay:.12s}
+#view.v-enter>*:nth-child(5){animation-delay:.16s}#view.v-enter>*:nth-child(6){animation-delay:.2s}#view.v-enter>*:nth-child(n+7){animation-delay:.24s}
+#view.v-enter .kpis>.kpi{animation:icRise .55s var(--ease) both}
+#view.v-enter .kpis>.kpi:nth-child(2){animation-delay:.05s}#view.v-enter .kpis>.kpi:nth-child(3){animation-delay:.1s}#view.v-enter .kpis>.kpi:nth-child(4){animation-delay:.15s}
+
+/* Barras de avance: crecen al aparecer */
+.ah-bar i,.bar>i,.progress>i{animation:icGrow .9s var(--ease) both;transform-origin:left center}
+
+@keyframes icRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes icFade{from{opacity:0}to{opacity:1}}
+@keyframes icModal{from{opacity:0;transform:translateY(14px) scale(.975)}to{opacity:1;transform:none}}
+@keyframes icToast{from{opacity:0;transform:translate(-50%,14px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes icGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+/* Barra de desplazamiento fina */
+.app *{scrollbar-width:thin;scrollbar-color:#c8cdd8 transparent}
+.app ::-webkit-scrollbar{width:10px;height:10px}.app ::-webkit-scrollbar-thumb{background:#c8cdd8;border-radius:10px;border:3px solid transparent;background-clip:content-box}
+
+/* Quien prefiere menos movimiento no ve animaciones */
+@media (prefers-reduced-motion:reduce){
+  .app *,.app *::before,.app *::after,dialog.modal[open],dialog.modal[open]::backdrop{animation:none!important;transition:none!important}
+}
