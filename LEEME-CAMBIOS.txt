@@ -1,14 +1,17 @@
-ICLUB · Actualización 11/12/2026
+ICLUB · Actualización 13/12/2026 · trae también todo lo del 12/12 (que no estaba subido)
 
-1) Subí todo a GitHub (reemplazá los que ya existen). Son pocos archivos.
-2) En Supabase → SQL Editor: pegá y ejecutá migraciones/18-portal-ahorro.sql (una sola vez).
-   Sin eso todo funciona igual; solo el cliente no ve su plan de ahorro en el portal.
+1) Subí todos estos archivos a GitHub y reemplazá los que ya existen.
+2) En Supabase > SQL Editor ejecutá de nuevo migraciones/18-portal-ahorro.sql (se puede correr más de una vez).
+   Así el cliente ve en el portal si su plan es en pesos.
+3) Entrá a Ajustes > Financiación propia, revisá los % y tocá "Guardar recargos" una vez,
+   así la página pública queda con la misma tabla.
 
 Qué trae:
-- Comprobantes de compra y de pago con las cuentas claras (contado - equipo - efectivo = saldo a financiar).
-- Cotizador: opción de 1 cuota.
-- Seguridad: los archivos internos (base de datos, pruebas, notas) dejan de verse desde internet.
-- Plan de ahorro: adelantar cuotas con descuento, pausar/reprogramar, avisos por WhatsApp, buscador y filtros, retirar antes con la venta hecha.
-- Portal del cliente: "Te falta pagar", próximo vencimiento real, pesos sin centavos, su plan de ahorro, recomendá y ayuda, Mercado Pago oculto hasta que esté instalado.
-- Diseño nuevo del panel (y portales de referidos e inversores): letra Inter, barra lateral nueva, tarjetas y botones más prolijos, animaciones suaves al entrar a cada pantalla y en las ventanas.
-  No cambia ninguna función. Si no te gusta, en gestion.html borrá la línea de iclub-theme.css y vuelve el diseño anterior.
+- Cotizador y Registrar venta conectados (una sola tabla de recargos, lo cotizado pasa igual a la venta, también semanal).
+- Mensaje de la cotización por WhatsApp: sin emojis y con cada forma de pago en su línea
+  ("En 1 cuota: pagás $X el mes que viene (o en 4 cuotas semanales de $Y)").
+  Opción "Mostrar cuotas con tarjeta" (en Más opciones), con la tabla de tarjeta de Ajustes.
+- Comprobantes de ventas en cuotas sin precio de contado, recargo ni total.
+- Plan de ahorro en pesos: al crear o editar un plan elegís "Moneda del plan: Dólares o Pesos".
+  En pesos todo se ve en pesos (ficha, aportes, avisos, PDF y portal del cliente).
+  Si pasás un plan de dólares a pesos, lo aportado se convierte con los pesos que realmente entraron.

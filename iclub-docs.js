@@ -225,7 +225,9 @@ const proxTxt = (q) => { const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const
     comisiones(d, db, phone, idx);
     { /* Total - lo pagado antes - este pago = saldo de la compra: que la cuenta cierre a la vista. */
       const tl = [];
-      if (pm) { const antes = r2(-Number(pm.imp) - Number(m.imp) - saldoCompra); tl.push(['Total de la compra', money(-pm.imp)]); if (antes > 0.5) tl.push(['Ya pagado antes', '- ' + money(antes)]); tl.push(['Este pago', '- ' + money(m.imp)]); tl.push(Object.assign(['Saldo de esta compra', money(Math.max(0, saldoCompra))], { strong: true })); if (Math.abs(saldoCuenta - saldoCompra) > 0.5) tl.push(['Saldo total de tu cuenta (todas tus compras)', money(Math.max(0, saldoCuenta))]); }
+      if (pm && pm.finan) { tl.push(['Este pago', money(m.imp)]); }
+      else if (pm) { const antes = r2(-Number(pm.imp) - Number(m.imp) - saldoCompra); tl.push(['Total de la compra', money(-pm.imp)]); if (antes > 0.5) tl.push(['Ya pagado antes', '- ' + money(antes)]); tl.push(['Este pago', '- ' + money(m.imp)]); }
+      if (pm) { tl.push(Object.assign(['Saldo de esta compra', money(Math.max(0, saldoCompra))], { strong: true })); if (Math.abs(saldoCuenta - saldoCompra) > 0.5) tl.push(['Saldo total de tu cuenta (todas tus compras)', money(Math.max(0, saldoCuenta))]); }
       else tl.push(['Este pago', money(m.imp)], Object.assign(['Saldo total de tu cuenta', money(Math.max(0, saldoCuenta))], { strong: true }));
       d.totals(tl); }
     if (prox) { /* ya indicada arriba */ }
@@ -258,26 +260,29 @@ const proxTxt = (q) => { const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const
     const adelMed = [...new Set(adelMovs.filter((x) => !/plan canje/i.test(x.met || '')).map((x) => (x.efec != null ? 'efectivo y transferencia' : String(x.met || 'efectivo').toLowerCase())))].join(' y ') || 'efectivo';
     const tradeNom = v && v.tradeSnapshot && v.tradeSnapshot.name ? ' (' + v.tradeSnapshot.name + ')' : '';
     const cashV = v && Number(v.cashArs) > 0 ? Number(v.cashArs) : total, aFin = r2(cashV - tradeV - adelV), finTot = pc && !pc.esContado ? r2(pc.n * pc.cuotaImp) : 0, recargo = finTot ? r2(finTot - aFin) : 0;
-    const cond = [];
-    if (v && Number(v.cashArs) && Number(v.cashArs) !== total) cond.push(['Precio de contado', money(v.cashArs)]);
+    /* En cuotas NO se muestran el precio de contado, el recargo ni el total: el cliente ve lo que entregó y sus cuotas (pedido de Leo). */
+    const enCuotas = !!(pc && !pc.esContado), cond = [];
+    if (!enCuotas && v && Number(v.cashArs) && Number(v.cashArs) !== total) cond.push(['Precio de contado', money(v.cashArs)]);
     if (tradeV) cond.push(['Equipo entregado en parte de pago' + tradeNom, money(tradeV)]);
     if (adelV) cond.push(['Entregó en ' + adelMed, money(adelV)]);
-    if (pc && !pc.esContado) { if (tradeV || adelV) cond.push(['Saldo a financiar', money(aFin)]); if (recargo > 0.5) cond.push(['Recargo por financiar', money(recargo)]); cond.push([pc.n + ' cuotas ' + (pc.freq === 'Semanal' ? 'semanales' : 'mensuales') + ' de ' + money(pc.cuotaImp), money(finTot)]); }
+    if (enCuotas) cond.push([pc.n + ' cuotas ' + (pc.freq === 'Semanal' ? 'semanales' : 'mensuales'), money(pc.cuotaImp) + ' c/u']);
     if (cond.length) { d.section('Condiciones de la compra'); d.table([{ label: 'Concepto', w: 95 }, { label: 'Importe', w: 75, align: 'right', bold: true }], cond); }
     if (pc) { d.section('Plan de cuotas'); d.progress(pc.pagadas, pc.n, 'Avance del plan'); cuotasTable(d, pc); pagosTable(d, pc); if (!devuelta) d.countdown(pc); }
     const movRows = pagos.map((x) => [x.f, x.doc || '', x.efec != null ? 'Combinado' : (x.met || ''), x.det || '', money(x.imp)]).concat(creditos.map((x) => [x.f, x.doc || '', 'Nota de crédito', x.det || '', money(x.imp)])).concat(reint.map((x) => [x.f, x.doc || '', 'Reintegro', x.det || '', money(x.imp)]));
     if (movRows.length) { d.section('Pagos y créditos registrados'); movRows.sort((a, b) => (parse(a[0]) || 0) - (parse(b[0]) || 0)); d.table([{ label: 'Fecha', w: 24 }, { label: 'Número', w: 36 }, { label: 'Medio', w: 28 }, { label: 'Detalle', w: 54 }, { label: 'Importe', w: 28, align: 'right', bold: true }], movRows); }
     /* Total de la compra al final, detallado: contado, parte de pago, adelanto, financiado, recargo y total. */
     /* La cuenta paso a paso: contado - equipo - adelanto = saldo a financiar; + recargo = cuotas; y el total. */
-    const lines = [];
-    if (Math.abs(cashV - total) > 0.5 || (pc && !pc.esContado)) {
-      lines.push(['Precio de contado', money(cashV)]);
-      if (tradeV) lines.push(['Entregó su equipo' + tradeNom, '- ' + money(tradeV)]);
-      if (adelV) lines.push(['Entregó en ' + adelMed, '- ' + money(adelV)]);
-      if (pc && !pc.esContado) { if (tradeV || adelV) lines.push(['Saldo a financiar', money(aFin)]); if (recargo > 0.5) lines.push(['Recargo por financiar', '+ ' + money(recargo)]); lines.push([pc.n + ' cuotas de ' + money(pc.cuotaImp), money(finTot)]); }
+    const lines = [], pagCuotas = r2(pagado - tradeV - adelV);
+    if (enCuotas) {
+      if (tradeV) lines.push(['Entregó su equipo' + tradeNom, money(tradeV)]);
+      if (adelV) lines.push(['Entregó en ' + adelMed, money(adelV)]);
+      lines.push(['Plan: ' + pc.n + ' cuotas ' + (pc.freq === 'Semanal' ? 'semanales' : 'mensuales') + ' de', money(pc.cuotaImp)], ['Cuotas pagadas', pc.pagadas + ' de ' + pc.n]);
+      if (pagCuotas > 0.5) lines.push(['Pagado en cuotas', money(pagCuotas)]);
+      if (nc) lines.push(['Notas de crédito', money(nc)]); if (ri) lines.push(['Reintegrado', money(-ri)]);
+    } else {
+      if (Math.abs(cashV - total) > 0.5) { lines.push(['Precio de contado', money(cashV)]); if (tradeV) lines.push(['Entregó su equipo' + tradeNom, '- ' + money(tradeV)]); if (adelV) lines.push(['Entregó en ' + adelMed, '- ' + money(adelV)]); }
+      lines.push(Object.assign(['Total de la compra', money(total)], { strong: true }), ['Ya pagó' + ((tradeV || adelV) && pagCuotas > 0.5 ? ' (entrega + ' + money(pagCuotas) + ')' : (tradeV || adelV) ? ' (lo que entregó)' : ''), money(pagado)]); if (nc) lines.push(['Notas de crédito', money(nc)]); if (ri) lines.push(['Reintegrado', money(-ri)]);
     }
-    const pagCuotas = r2(pagado - tradeV - adelV);
-    lines.push(Object.assign(['Total de la compra', money(total)], { strong: true }), ['Ya pagó' + ((tradeV || adelV) && pagCuotas > 0.5 ? ' (entrega + ' + money(pagCuotas) + ' de cuotas)' : (tradeV || adelV) ? ' (lo que entregó)' : ''), money(pagado)]); if (nc) lines.push(['Notas de crédito', money(nc)]); if (ri) lines.push(['Reintegrado', money(-ri)]);
     if (pc && pc.prox && !devuelta) d.paragraph(proxTxt(pc.prox), 9.4, C.ink);
     lines.push(Object.assign(['Saldo pendiente', money(saldo)], { strong: true })); d.totals(lines);
     if (saldo > 0.005 && !devuelta) d.payBox();
@@ -323,7 +328,7 @@ const proxTxt = (q) => { const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const
     d.boxes([{ title: 'Cliente', rows: clientRows(c, phone) }, { title: 'Resumen', rows: [['Compras', String(compras.length)], ['Planes activos', String(planes.filter((x) => x.pc.pendiente > 0.005).length)], ['Vencido', money(venc)], ['Fecha', fecha]] }]);
     planes.filter((x) => x.pc.pendiente > 0.005).forEach(({ pm, pc }) => { d.section(productOf(pm), pm.doc + ' · resta ' + money(pc.pendiente)); d.progress(pc.pagadas, pc.n, 'Avance'); cuotasTable(d, Object.assign({}, pc, { cuotas: pc.cuotas.filter((q) => !q.done) })); pagosTable(d, pc); });
     const movs = (c.movs || []).slice(-40);
-    if (movs.length) { d.section('Últimos movimientos', movs.length < (c.movs || []).length ? 'últimos ' + movs.length : ''); d.table([{ label: 'Fecha', w: 24 }, { label: 'Tipo', w: 28 }, { label: 'Número', w: 36 }, { label: 'Detalle', w: 54 }, { label: 'Importe', w: 28, align: 'right', bold: true, tone: (r) => (r.neg ? C.red : C.green) }], movs.map((m) => { const r = [m.f, m.tipo, m.doc || '', m.tipo === 'Compra' ? productOf(m) : (m.det || m.met || ''), money(-Number(m.imp))]; r.neg = -Number(m.imp) > 0; return r; })); }
+    if (movs.length) { d.section('Últimos movimientos', movs.length < (c.movs || []).length ? 'últimos ' + movs.length : ''); d.table([{ label: 'Fecha', w: 24 }, { label: 'Tipo', w: 28 }, { label: 'Número', w: 36 }, { label: 'Detalle', w: 54 }, { label: 'Importe', w: 28, align: 'right', bold: true, tone: (r) => (r.neg ? C.red : C.green) }], movs.map((m) => { let imp = money(-Number(m.imp)); if (m.tipo === 'Compra' && m.finan) { try { const pq = plan(c, m); if (pq && !pq.esContado) imp = pq.n + ' x ' + money(pq.cuotaImp); } catch (_) { /* queda el importe */ } } const r = [m.f, m.tipo, m.doc || '', m.tipo === 'Compra' ? productOf(m) : (m.det || m.met || ''), imp]; r.neg = -Number(m.imp) > 0; return r; })); }
     comisiones(d, db, phone);
     d.totals([Object.assign(['Saldo total', money(saldo)], { strong: true })]);
     if (saldo > 0.005) d.payBox();
@@ -350,7 +355,9 @@ const proxTxt = (q) => { const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const
   /* ---------- Plan de ahorro (mismo estilo que los comprobantes de pago) ----------
      Todo en pesos y, en chico, su valor en dólares. El precio del plan es fijo en USD:
      lo pagado se muestra con los pesos que realmente entraron y lo que falta, al dólar de hoy. */
-  const usdF = (n) => { const v = r2(n); return 'USD ' + (Math.abs(v - Math.round(v)) > 0.004 ? nf2.format(v) : nf0.format(Math.round(v))); };
+  /* Plan en pesos (p.moneda === 'ARS'): los montos del plan ya están en pesos y no se muestra nada en dólares. */
+  let ARSP = false; const par = (u, pre) => (ARSP ? '' : ' (' + (pre || '') + usdF(u) + ')'), sb = (t) => (ARSP ? undefined : t);
+  const usdF = (n) => { if (ARSP) return ''; const v = r2(n); return 'USD ' + (Math.abs(v - Math.round(v)) > 0.004 ? nf2.format(v) : nf0.format(Math.round(v))); };
   const equipoTxt = (p) => [p.equipo, p.color, p.estadoEq].filter(Boolean).join(' · ');
   /* Reparte los aportes (hasta el N°) en las cuotas del plan, en dólares, guardando los pesos que entraron. */
   function ahorroCuotas(x, upto) {
@@ -361,7 +368,7 @@ const proxTxt = (q) => { const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const
     return cs.map((q) => { const done = q.usd - q.pu <= 0.009, falta = r2(Math.max(0, q.usd - q.pu)); return Object.assign(q, { done, faltaUsd: falta, req: r2(q.pa + falta * R), paid: q.pa, resta: r2(falta * R), st: done ? { text: 'Pagada', tone: 'good' } : q.pu > 0.009 ? { text: q.dt && q.dt < hoy ? 'Parcial · atrasada' : 'Parcial', tone: 'warn' } : q.dt && q.dt < hoy ? { text: 'Atrasada', tone: 'bad' } : { text: 'Pendiente', tone: 'muted' } }); });
   }
   function parseDMY(s) { const m = String(s || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null; }
-  const conUsd = (ars, usd) => money(ars) + '\n' + usdF(usd);
+  const conUsd = (ars, usd) => (ARSP ? money(ars) : money(ars) + '\n' + usdF(usd));
   function ahorroTabla(d, x, cs, highlight) {
     d.table([{ label: 'Cuota', w: 13, align: 'center', bold: true }, { label: 'Vencimiento', w: 25 }, { label: 'Importe', w: 27, align: 'right', sub: true }, { label: 'Pagado', w: 27, align: 'right', sub: true }, { label: 'Resta', w: 27, align: 'right', sub: true }, { label: 'Estado', w: 37, align: 'right', pill: true }],
       cs.map((q) => { const row = [q.n + '/' + cs.length, q.d, conUsd(q.req, q.usd), q.paid > 0.004 ? conUsd(q.paid, q.pu) : money(0), q.resta > 0.004 ? conUsd(q.resta, q.faltaUsd) : money(0), q.st]; if (highlight && q.por.some((n) => highlight.includes(n))) row.highlight = true; return row; }));
@@ -369,73 +376,73 @@ const proxTxt = (q) => { const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const
   function ahorroRows(x) { return [['Nombre', x.p.name || ''], ['Teléfono', x.p.phone || '']].concat(x.p.dni ? [['DNI', x.p.dni]] : []); }
   function ahorroAporte(db, x, n) {
     const a = x.aportes[n - 1]; if (!a) throw Error('Aporte inexistente.');
-    const p = x.p, R = x.rate || 1, d = setup(db, 'Comprobante de aporte', 'Plan de ahorro · N° ' + n, a.f);
+    ARSP = x.p && x.p.moneda === 'ARS'; const p = x.p, R = x.rate || 1, d = setup(db, 'Comprobante de aporte', 'Plan de ahorro · N° ' + n, a.f);
     const cs = ahorroCuotas(x, n), hechas = cs.filter((q) => q.done).length, apUsd = r2(cs.reduce((s, q) => s + q.pu, 0)), apArs = r2(x.aportes.slice(0, n).reduce((s, y) => s + y.ars, 0)), faltaUsd = r2(Math.max(0, p.usd - apUsd)), prox = cs.find((q) => !q.done);
-    d.hero(a.canje ? 'Recibimos un equipo' : 'Recibimos', a.ars, a.canje ? 'Equipo: ' + a.equipo + ' · ' + usdF(a.usd) : 'Equivale a ' + usdF(a.usd) + ' (dólar ' + money(a.rate) + ')', null, 'good');
-    d.boxes([{ title: 'Cliente', rows: ahorroRows(x) }, { title: 'Aporte', rows: [['Comprobante', 'N° ' + n + ' de ' + x.aportes.length], ['Fecha', a.f + (a.hora ? ' · ' + a.hora : '')], ['Forma', a.canje ? 'Equipo (plan canje)' : 'Pesos'], ['Dólar del día', a.canje ? '—' : money(a.rate)], ['Recibió', a.by || ''], ['Plan', equipoTxt(p)]] }]);
+    d.hero(a.canje ? 'Recibimos un equipo' : 'Recibimos', a.ars, a.canje ? 'Equipo: ' + a.equipo + (ARSP ? '' : ' · ' + usdF(a.usd)) : ARSP ? 'Aporte a tu plan de ahorro' : 'Equivale a ' + usdF(a.usd) + ' (dólar ' + money(a.rate) + ')', null, 'good');
+    d.boxes([{ title: 'Cliente', rows: ahorroRows(x) }, { title: 'Aporte', rows: [['Comprobante', 'N° ' + n + ' de ' + x.aportes.length], ['Fecha', a.f + (a.hora ? ' · ' + a.hora : '')], ['Forma', a.canje ? 'Equipo (plan canje)' : 'Pesos'], ['Dólar del día', a.canje || ARSP ? '' : money(a.rate)], ['Recibió', a.by || ''], ['Plan', equipoTxt(p)]] }]);
     d.section('Plan de ahorro', cs.length + ' cuotas ' + x.freqTxt);
     d.progress(hechas, cs.length, 'Avance del plan después de este aporte');
     ahorroTabla(d, x, cs, [n]);
-    if (prox) d.paragraph('Tu próxima cuota es la ' + prox.n + ' de ' + cs.length + ', el ' + prox.d + ': ' + money(prox.resta) + ' (' + usdF(prox.faltaUsd) + ' al dólar de hoy, ' + money(R) + ').', 9.4, C.ink);
+    if (prox) d.paragraph('Tu próxima cuota es la ' + prox.n + ' de ' + cs.length + ', el ' + prox.d + ': ' + money(prox.resta) + (ARSP ? '' : ' (' + usdF(prox.faltaUsd) + ' al dólar de hoy, ' + money(R) + ')') + '.', 9.4, C.ink);
     else d.paragraph('¡Completaste el plan! ' + (x.cond.entrega || 'Coordinemos la entrega de tu equipo.'), 9.4, C.green);
-    d.totals([Object.assign(['Precio del plan', money(p.usd * R)], { sub: usdF(p.usd) + ' fijos' }), Object.assign(['Este aporte', money(a.ars)], { sub: usdF(a.usd) }), Object.assign(['Aportado en total', money(apArs)], { sub: usdF(apUsd) }), Object.assign(['Te falta', money(faltaUsd * R)], { strong: true, sub: usdF(faltaUsd) + ' al dólar de hoy' })]);
+    d.totals([Object.assign(['Precio del plan', money(p.usd * R)], { sub: sb(usdF(p.usd) + ' fijos') }), Object.assign(['Este aporte', money(a.ars)], { sub: sb(usdF(a.usd)) }), Object.assign(['Aportado en total', money(apArs)], { sub: sb(usdF(apUsd)) }), Object.assign(['Te falta', money(faltaUsd * R)], { strong: true, sub: sb(usdF(faltaUsd) + ' al dólar de hoy') })]);
     if (faltaUsd > 0.009) d.payBox();
     d.stamp('PAGADO', a.f + (a.hora ? ' · ' + a.hora : '') + (a.by ? '\nRECIBIÓ: ' + String(a.by).toUpperCase() : ''));
-    d.foot = 'El plan es en dólares: cada pago en pesos se toma al dólar del día en que pagás. Lo que falta se muestra al dólar de hoy.';
+    d.foot = ARSP ? 'Plan de ahorro en pesos.' : 'El plan es en dólares: cada pago en pesos se toma al dólar del día en que pagás. Lo que falta se muestra al dólar de hoy.';
     return d.finish(d.B.name + ' Comprobante aporte ' + n + ' plan de ahorro ' + (p.name || '') + '.pdf');
   }
   function ahorroPlan(db, x) {
-    const p = x.p, k = x.k, R = x.rate || 1, hoy = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    ARSP = x.p && x.p.moneda === 'ARS'; const p = x.p, k = x.k, R = x.rate || 1, hoy = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
     const d = setup(db, 'Plan de ahorro', p.name || '', hoy);
     const cs = ahorroCuotas(x), hechas = cs.filter((q) => q.done).length, apArs = r2(x.aportes.reduce((s, y) => s + y.ars, 0)), atr = cs.filter((q) => !q.done && q.st.tone !== 'muted' && q.st.text !== 'Parcial');
     const est = p.estado === 'entregado' ? ['Entregado', 'good'] : p.estado === 'retirado' ? ['Retirado', 'info'] : p.estado === 'cancelado' ? ['Cancelado', 'muted'] : k.falta <= 0.009 ? ['Completo', 'good'] : atr.length ? ['Con atraso', 'bad'] : ['Al día', 'good'];
-    d.hero(k.falta > 0.009 ? 'Te falta' : 'Plan completo', k.falta > 0.009 ? k.falta * R : apArs, k.falta > 0.009 ? usdF(k.falta) + ' al dólar de hoy (' + money(R) + ') · llevás ' + money(apArs) + ' (' + usdF(k.aportado) + ')' : 'Aportaste ' + money(apArs) + ' (' + usdF(k.aportado) + ').', est[0], est[1]);
+    d.hero(k.falta > 0.009 ? 'Te falta' : 'Plan completo', k.falta > 0.009 ? k.falta * R : apArs, k.falta > 0.009 ? (ARSP ? 'Llevás ' + money(apArs) + ' de ' + money(p.usd) : usdF(k.falta) + ' al dólar de hoy (' + money(R) + ') · llevás ' + money(apArs) + ' (' + usdF(k.aportado) + ')') : 'Aportaste ' + money(apArs) + par(k.aportado) + '.', est[0], est[1]);
     d.boxes([{ title: 'Cliente', rows: ahorroRows(x).concat([['Inicio del plan', p.f || '']]) },
-      { title: 'Equipo', rows: [['Modelo', p.equipo || ''], ['Color', p.color || 'A elegir'], ['Estado', p.estadoEq || ''], ['Incluye', p.incluye || ''], ['Precio', money(p.usd * R) + ' (' + usdF(p.usd) + ' fijos)']] }]);
-    d.boxes([{ title: 'Cómo pagás', rows: [['Cuotas', cs.length + ' ' + x.freqTxt], ['Cada cuota', money(k.cuota * R) + ' (' + usdF(k.cuota) + ')'], ['Primera', x.primero], ['Última', x.ultimo], ['Medio', p.medio || '']] },
-      { title: 'Cómo vas', rows: [['Aportado', money(apArs) + ' (' + usdF(k.aportado) + ')'], ['Falta', money(k.falta * R) + ' (' + usdF(k.falta) + ')'], ['Cuotas pagas', hechas + ' de ' + cs.length], ['Atrasadas', atr.length ? String(atr.length) : 'Ninguna'], ['Próxima', k.falta > 0.009 && x.prox ? x.prox : '—']] }]);
+      { title: 'Equipo', rows: [['Modelo', p.equipo || ''], ['Color', p.color || 'A elegir'], ['Estado', p.estadoEq || ''], ['Incluye', p.incluye || ''], ['Precio', money(p.usd * R) + (ARSP ? '' : ' (' + usdF(p.usd) + ' fijos)')]] }]);
+    d.boxes([{ title: 'Cómo pagás', rows: [['Cuotas', cs.length + ' ' + x.freqTxt], ['Cada cuota', money(k.cuota * R) + par(k.cuota)], ['Primera', x.primero], ['Última', x.ultimo], ['Medio', p.medio || '']] },
+      { title: 'Cómo vas', rows: [['Aportado', money(apArs) + par(k.aportado)], ['Falta', money(k.falta * R) + par(k.falta)], ['Cuotas pagas', hechas + ' de ' + cs.length], ['Atrasadas', atr.length ? String(atr.length) : 'Ninguna'], ['Próxima', k.falta > 0.009 && x.prox ? x.prox : '—']] }]);
     d.section('Plan de cuotas', cs.length + ' cuotas ' + x.freqTxt);
     d.progress(hechas, cs.length, 'Avance del plan');
     ahorroTabla(d, x, cs);
     if (x.aportes.length) { d.section('Aportes realizados', x.aportes.length + (x.aportes.length === 1 ? ' aporte' : ' aportes'));
-      d.table([{ label: 'N°', w: 10, align: 'center', bold: true }, { label: 'Fecha', w: 26 }, { label: 'Forma', w: 62 }, { label: 'Dólar', w: 26, align: 'right' }, { label: 'Importe', w: 30, align: 'right', bold: true, sub: true }],
-        x.aportes.map((a, i) => [String(i + 1), a.f, a.canje ? 'Equipo: ' + a.equipo : 'Pesos' + (a.by ? ' · recibió ' + a.by : ''), a.canje ? '—' : money(a.rate), conUsd(a.ars, a.usd)])); }
-    d.totals([Object.assign(['Precio del plan', money(p.usd * R)], { sub: usdF(p.usd) + ' fijos' }), Object.assign(['Aportado', money(apArs)], { sub: usdF(k.aportado) }), Object.assign(['Te falta', money(k.falta * R)], { strong: true, sub: usdF(k.falta) + ' al dólar de hoy' })]);
+      d.table([{ label: 'N°', w: 10, align: 'center', bold: true }, { label: 'Fecha', w: 26 }, { label: 'Forma', w: 62 }, { label: ARSP ? '' : 'Dólar', w: 26, align: 'right' }, { label: 'Importe', w: 30, align: 'right', bold: true, sub: true }],
+        x.aportes.map((a, i) => [String(i + 1), a.f, a.canje ? 'Equipo: ' + a.equipo : 'Pesos' + (a.by ? ' · recibió ' + a.by : ''), a.canje || ARSP ? '' : money(a.rate), conUsd(a.ars, a.usd)])); }
+    d.totals([Object.assign(['Precio del plan', money(p.usd * R)], { sub: sb(usdF(p.usd) + ' fijos') }), Object.assign(['Aportado', money(apArs)], { sub: sb(usdF(k.aportado)) }), Object.assign(['Te falta', money(k.falta * R)], { strong: true, sub: sb(usdF(k.falta) + ' al dólar de hoy') })]);
     if (p.estado === 'activo' && k.falta > 0.009) d.payBox();
     d.section('Condiciones del plan');
-    const cs2 = ['El precio queda fijo en dólares: ' + usdF(p.usd) + '. No cambia aunque suba el dólar.', 'Cada cuota se paga en pesos al dólar del día en que pagás (hoy ' + money(R) + ', o sea ' + money(k.cuota * R) + ' por cuota). Cada pago tiene su comprobante.', 'Podés pagar más de una cuota o adelantar cuando quieras: se descuenta de lo que falta.', 'Con el ' + x.minPct + '% aportado podés retirar el equipo antes: lo que falta se financia en cuotas con el recargo vigente' + (p.estado === 'activo' && k.falta > 0.009 ? ' (hoy: ' + k.restantes + ' cuota' + (k.restantes === 1 ? '' : 's') + ' de ' + money(k.cuotaRetiro * R) + ', ' + k.rec + '% de recargo)' : '') + '.', x.cond.entrega, x.cond.atraso, x.cond.cancela].filter(Boolean);
+    const cs2 = (ARSP ? ['El precio del plan es de ' + money(p.usd) + ', en pesos.', 'Cada cuota es de ' + money(k.cuota) + '. Cada pago tiene su comprobante.'] : ['El precio queda fijo en dólares: ' + usdF(p.usd) + '. No cambia aunque suba el dólar.', 'Cada cuota se paga en pesos al dólar del día en que pagás (hoy ' + money(R) + ', o sea ' + money(k.cuota * R) + ' por cuota). Cada pago tiene su comprobante.']).concat([ 'Podés pagar más de una cuota o adelantar cuando quieras: se descuenta de lo que falta.', 'Con el ' + x.minPct + '% aportado podés retirar el equipo antes: lo que falta se financia en cuotas con el recargo vigente' + (p.estado === 'activo' && k.falta > 0.009 ? ' (hoy: ' + k.restantes + ' cuota' + (k.restantes === 1 ? '' : 's') + ' de ' + money(k.cuotaRetiro * R) + ', ' + k.rec + '% de recargo)' : '') + '.', x.cond.entrega, x.cond.atraso, x.cond.cancela]).filter(Boolean);
     cs2.forEach((c, i) => d.paragraph((i + 1) + '. ' + c, 8.8, C.ink));
     if (p.notas) { d.section('Acuerdos especiales'); d.paragraph(p.notas, 9, C.ink); }
     d.ensure(30); d.y += 14; const doc = d.doc, L = 16, Wd = 210; doc.setDrawColor(150, 160, 175); doc.setLineWidth(0.3); doc.line(L, d.y, L + 70, d.y); doc.line(Wd - L - 70, d.y, Wd - L, d.y);
     doc.setFont('ICLUB', 'normal'); doc.setFontSize(8); doc.setTextColor(110, 120, 135); doc.text('Firma del cliente · ' + (p.name || ''), L, d.y + 5); doc.text('Por ' + d.B.name, Wd - L, d.y + 5, { align: 'right' }); d.y += 10;
-    d.foot = 'Plan sin interés en dólares. Lo pagado figura con los pesos que entraron; lo que falta, al dólar de hoy.';
+    d.foot = ARSP ? 'Plan de ahorro sin interés, en pesos.' : 'Plan sin interés en dólares. Lo pagado figura con los pesos que entraron; lo que falta, al dólar de hoy.';
     return d.finish(d.B.name + ' Plan de ahorro ' + (p.name || '') + '.pdf');
   }
 
   /* Constancia de entrega del plan de ahorro: unidad, lo que pagó con el plan, el saldo y la garantía. */
   function ahorroEntrega(db, x) {
-    const p = x.p, e = p.entrega || {}, u = e.unidad || {}, d = setup(db, 'Entrega · Plan de ahorro', e.invoice || p.name || '', e.f || '');
+    ARSP = x.p && x.p.moneda === 'ARS'; const p = x.p, e = p.entrega || {}, u = e.unidad || {}, d = setup(db, 'Entrega · Plan de ahorro', e.invoice || p.name || '', e.f || '');
     const apArs = r2((x.aportes || []).reduce((s, y) => s + y.ars, 0));
-    d.hero('Entregamos tu ' + (u.name || p.equipo || 'equipo'), e.precioArs || apArs, 'Pagaste ' + money(apArs) + ' con el plan (' + usdF(e.aportadoUsd || 0) + ')' + (e.saldoArs > 0.5 ? ' · saldo ' + money(e.saldoArs) : ''), 'Entregado', 'good');
+    d.hero('Entregamos tu ' + (u.name || p.equipo || 'equipo'), e.precioArs || apArs, 'Pagaste ' + money(apArs) + ' con el plan' + par(e.aportadoUsd || 0) + (e.saldoArs > 0.5 ? ' · saldo ' + money(e.saldoArs) : ''), 'Entregado', 'good');
     const det = [['Modelo', u.name || p.equipo || ''], ['Detalle', u.spec || ''], ['Color', u.color || p.color || ''], ['IMEI / serie', u.imei || u.serie || ''], ['N° de motor', u.motor || ''], ['N° de chasis', u.chasis || ''], ['Dominio', u.dominio || '']];
     d.boxes([{ title: 'Cliente', rows: ahorroRows(x) }, { title: 'Unidad entregada', rows: det }]);
     d.boxes([{ title: 'Cómo se pagó', rows: [['Aportes en pesos', money(e.planArs || 0)], ['Equipos en canje', e.canjeArs ? money(e.canjeArs) : ''], ['Bonificación', e.bonif ? '- ' + money(e.bonif) : ''], ['Gastos de entrega', e.gastos ? money(e.gastos) + (e.gastosDet ? ' (' + e.gastosDet + ')' : '') : ''], ['Saldo', e.saldoArs > 0.5 ? money(e.saldoArs) + (e.fin ? ' en ' + e.fin.n + ' cuotas de ' + money(e.fin.cuota) : ' · ' + (e.metodo || 'pagado')) : 'Sin saldo']] },
-      { title: 'Entrega', rows: [['Fecha', e.f || ''], ['Comprobante', e.invoice || ''], ['Entregó', e.by || ''], ['Plan', usdF(p.usd) + ' en ' + (p.pagos || p.meses || '') + ' pagos']] }]);
+      { title: 'Entrega', rows: [['Fecha', e.f || ''], ['Comprobante', e.invoice || ''], ['Entregó', e.by || ''], ['Plan', (ARSP ? money(p.usd) : usdF(p.usd)) + ' en ' + (p.pagos || p.meses || '') + ' pagos']] }]);
     d.totals([Object.assign(['Precio final', money(e.precioArs || 0)], { strong: true }), ['Pagado con el plan', money(apArs + (e.canjeArs ? 0 : 0))], ['Saldo', money(e.saldoArs || 0)]]);
     if (x.cond && x.cond.entrega) d.paragraph(x.cond.entrega, 8.8, C.ink);
     d.paragraph('La garantía corre desde la fecha de entrega. Guardá este comprobante.', 8.8, C.muted);
     d.ensure(30); d.y += 14; const doc = d.doc, L = 16, Wd = 210; doc.setDrawColor(150, 160, 175); doc.setLineWidth(0.3); doc.line(L, d.y, L + 70, d.y); doc.line(Wd - L - 70, d.y, Wd - L, d.y);
     doc.setFont('ICLUB', 'normal'); doc.setFontSize(8); doc.setTextColor(110, 120, 135); doc.text('Recibí conforme · ' + (p.name || ''), L, d.y + 5); doc.text('Por ' + d.B.name, Wd - L, d.y + 5, { align: 'right' }); d.y += 10;
     d.stamp('ENTREGADO', (e.f || '') + (e.by ? '\nENTREGÓ: ' + String(e.by).toUpperCase() : ''));
-    d.foot = 'Plan de ahorro en dólares. Los aportes figuran con los pesos que entraron.';
+    d.foot = ARSP ? 'Plan de ahorro en pesos.' : 'Plan de ahorro en dólares. Los aportes figuran con los pesos que entraron.';
     return d.finish(d.B.name + ' Entrega plan de ahorro ' + (p.name || '') + '.pdf');
   }
   /* Constancia de cancelación: lo aportado, la penalidad (si hubo) y cuánto se devolvió o quedó a favor. */
   function ahorroCancelacion(db, x) {
-    const p = x.p, c = p.cancel || {}, d = setup(db, 'Cancelación · Plan de ahorro', p.name || '', c.f || '');
+    ARSP = x.p && x.p.moneda === 'ARS'; const p = x.p, c = p.cancel || {}, d = setup(db, 'Cancelación · Plan de ahorro', p.name || '', c.f || '');
     const apArs = r2((x.aportes || []).reduce((s, y) => s + y.ars, 0)), saldo = c.modo === 'saldo';
-    d.hero(saldo ? 'Te queda a favor' : 'Te devolvimos', c.devArs || 0, (c.devUsd ? usdF(c.devUsd) + ' · ' : '') + 'aportaste ' + money(apArs) + ' (' + usdF(x.k.aportado) + ')', saldo ? 'Saldo a favor' : 'Devuelto', saldo ? 'warn' : 'good');
-    d.boxes([{ title: 'Cliente', rows: ahorroRows(x) }, { title: 'Cancelación', rows: [['Fecha', c.f || ''], ['Plan', (p.equipo || '') + ' · ' + usdF(p.usd)], ['Aportado', money(apArs) + ' (' + usdF(x.k.aportado) + ')'], ['Penalidad', c.penPct ? c.penPct + '%' : 'Sin penalidad'], [saldo ? 'Queda a favor' : 'Devuelto', money(c.devArs || 0)], ['Forma', saldo ? 'Para usar en otra compra' : (c.medio || '')], ['Registró', c.by || '']] }]);
+    d.hero(saldo ? 'Te queda a favor' : 'Te devolvimos', c.devArs || 0, (c.devUsd && !ARSP ? usdF(c.devUsd) + ' · ' : '') + 'aportaste ' + money(apArs) + par(x.k.aportado), saldo ? 'Saldo a favor' : 'Devuelto', saldo ? 'warn' : 'good');
+    d.boxes([{ title: 'Cliente', rows: ahorroRows(x) }, { title: 'Cancelación', rows: [['Fecha', c.f || ''], ['Plan', (p.equipo || '') + ' · ' + (ARSP ? money(p.usd) : usdF(p.usd))], ['Aportado', money(apArs) + par(x.k.aportado)], ['Penalidad', c.penPct ? c.penPct + '%' : 'Sin penalidad'], [saldo ? 'Queda a favor' : 'Devuelto', money(c.devArs || 0)], ['Forma', saldo ? 'Para usar en otra compra' : (c.medio || '')], ['Registró', c.by || '']] }]);
     if (c.nota) { d.section('Notas'); d.paragraph(c.nota, 9, C.ink); }
     if (saldo) d.paragraph('El saldo a favor se usa en cualquier compra en ' + d.B.name + '. Presentá este comprobante.', 9, C.ink);
     d.ensure(30); d.y += 14; const doc = d.doc, L = 16, Wd = 210; doc.setDrawColor(150, 160, 175); doc.setLineWidth(0.3); doc.line(L, d.y, L + 70, d.y); doc.line(Wd - L - 70, d.y, Wd - L, d.y);

@@ -16,7 +16,9 @@
   const DEF_REC = { 1: 10, 2: 20, 3: 95, 4: 95, 5: 95, 6: 95, 7: 95, 8: 95, 9: 95, 10: 95, 11: 95, 12: 95 };
   const cqT = (n) => (Number(n) === 1 ? '1 cuota' : n + ' cuotas');
   const REDONDEOS = [[0, 'Sin redondeo'], [500, 'A $500'], [1000, 'A $1.000'], [5000, 'A $5.000']];
-  A.cotCfg = () => { const c = (A.db && A.db.settings && A.db.settings.cot) || {}; return { rec: Object.assign({}, DEF_REC, c.rec || {}), ofrecer: Array.isArray(c.ofrecer) && c.ofrecer.length ? c.ofrecer.map(Number) : [3, 6, 9, 12], redondeo: c.redondeo != null ? Number(c.redondeo) : 500 }; };
+  /* Una sola cuenta para la cuota: la usan el cotizador y Registrar venta. */
+  A.cotCuota = (saldo, n, pct, red) => { red = Number(red) || 0; let c = saldo * (1 + (Number(pct) || 0) / 100) / n; c = red ? Math.ceil(c / red) * red : Math.round(c); const tot = c * n, ns = n * 4, r5 = Math.min(red || 0, 500); let sm = tot / ns; sm = r5 ? Math.ceil(sm / r5) * r5 : Math.round(sm); return { cuota: c, total: tot, ns, sem: sm }; };
+  A.cotCfg = () => { const s = (A.db && A.db.settings) || {}, c = s.cot || {}, aj = {}; Object.keys(s.recargos || {}).forEach((n) => { const v = s.recargos[n]; if (v !== '' && v != null && Number.isFinite(Number(v))) aj[n] = Number(v); }); return { rec: Object.assign({}, aj, DEF_REC, c.rec || {}), ofrecer: Array.isArray(c.ofrecer) && c.ofrecer.length ? c.ofrecer.map(Number) : [3, 6, 9, 12], redondeo: c.redondeo != null ? Number(c.redondeo) : 500 }; };
   A.cotRecargo = (costo) => { const c = Number(costo) || 0; return c < 500 ? 50 : c < 800 ? 70 : 90; };
   const eqVacio = () => ({ inv: '', modelo: '', cap: '', color: '', bat: '', estado: 'Usado premium', gar: 'Garantía iCLUB 1 mes', costo: '', precio: '', det: false });
   const nuevo = () => { const c = A.cotCfg(); return { id: null, name: '', phone: '', rate: A.rate(), rec: Object.assign({}, c.rec), horas: 48, presu: '', planes: c.ofrecer.slice(), redondeo: c.redondeo, verContado: true, semanal: true, manual: {}, canje: { desc: '', val: '', cur: 'ARS' }, entrega: '', eqs: [eqVacio()], reco: 0, creada: new Date().toISOString(), opts: false }; };
@@ -38,7 +40,7 @@
       /* Accesorios que van con el equipo (cargador original, funda, templado…): suman su precio de venta y su costo. */
       const accL = (e.acc || []).map((a) => { const it = (A.db.inventory || []).find((x) => x.id === a.id); if (!it) return null; const q = Math.max(1, Math.round(Number(a.qty) || 1)), enU = (v) => (it.moneda === 'ARS' ? (Number(v) || 0) / rate : Number(v) || 0), vU = Number(it.venta) > 0 ? enU(it.venta) : enU(it.costo) * 2; return { id: it.id, name: it.name + (it.spec ? ' ' + it.spec : ''), qty: q, usd: r2(vU * q), costoUsd: r2(enU(it.costo) * q) }; }).filter(Boolean);
       const accUsd = r2(accL.reduce((t, a) => t + a.usd, 0)), accCostoUsd = r2(accL.reduce((t, a) => t + a.costoUsd, 0)), usd = r2(usdEq + accUsd), contado = Math.round(usd * rate), saldo = Math.max(0, contado - canjeArs - entrega);
-      const cuotas = saldo > 0 ? planes.map((n) => { const pct = Number(recT[n]) || 0, m = A.num(man[e.idx + '-' + n]); let c = saldo * (1 + pct / 100) / n; if (red) c = Math.ceil(c / red) * red; else c = Math.round(c); if (m > 0) c = m; const tot = c * n, ns = n * 4; let sm = tot / ns; sm = red ? Math.ceil(sm / Math.min(red, 500)) * Math.min(red, 500) : Math.round(sm); return { n, pct, cuota: c, total: tot, man: m > 0, ns, sem: sm }; }) : [];
+      const cuotas = saldo > 0 ? planes.map((n) => { const pct = Number(recT[n]) || 0, m = A.num(man[e.idx + '-' + n]); let { cuota: c } = A.cotCuota(saldo, n, pct, red); if (m > 0) c = m; const tot = c * n, ns = n * 4, r5 = Math.min(red, 500); let sm = tot / ns; sm = r5 ? Math.ceil(sm / r5) * r5 : Math.round(sm); return { n, pct, cuota: c, total: tot, man: m > 0, ns, sem: sm }; }) : [];
       let cerca = null; if (presu > 0 && cuotas.length) cerca = cuotas.reduce((b, x) => Math.abs(x.cuota - presu) < Math.abs(b.cuota - presu) ? x : b).n;
       const principal = cerca || (cuotas.find((x) => x.n === 6) || cuotas[Math.floor((cuotas.length - 1) / 2)] || {}).n || null;
       const costoArs = Math.round((costo + accCostoUsd) * rate), pl = cuotas.find((x) => x.n === principal);
@@ -55,27 +57,33 @@
   const asis = (e) => /AS IS|sin garant/i.test(e.gar || '');
 
   /* ---------- Texto para WhatsApp (sin costos) ---------- */
+  /* Cuotas con tarjeta: la misma tabla de Ajustes → Cuotas con tarjeta de crédito, sobre lo que queda por pagar. */
+  const tarjetaDe = (monto) => { const t = (A.ajTarjeta ? A.ajTarjeta() : (A.db.settings && A.db.settings.tarjeta)) || {}; return Object.keys(t).map(Number).filter((n) => n >= 1 && A.pct(t[n]) > 0).sort((a, b) => a - b).map((n) => ({ n, cuota: Math.ceil(monto * (1 + A.pct(t[n]) / 100) / n / 100) * 100 })); };
+  A.cotTarjeta = tarjetaDe;
+  /* Texto para WhatsApp: sin emojis (algunos teléfonos los muestran como "?") y cada forma de pago en su propia línea. */
   A.cotTexto = (q) => {
-    const k = A.cotCalc(q), b = biz(), nom = A.first(q.name || ''), L = ['Hola' + (nom ? ' ' + nom : '') + '! 👋 Te paso la cotización de *iCLUB* ♻️', ''];
-    if (k.canjeArs > 0) L.push('🔁 Tomamos tu *' + (q.canje.desc || 'equipo') + '* en *' + ars(k.canjeArs) + '*');
-    if (k.entrega > 0) L.push('💵 Con tu entrega de *' + ars(k.entrega) + '*');
+    const k = A.cotCalc(q), b = biz(), nom = A.first(q.name || ''), L = ['Hola' + (nom ? ' ' + nom : '') + '! Te paso la cotización de *iCLUB*.', ''];
+    if (k.canjeArs > 0) L.push('Tomamos tu *' + (q.canje.desc || 'equipo') + '* en *' + ars(k.canjeArs) + '*.');
+    if (k.entrega > 0) L.push('Entregás *' + ars(k.entrega) + '* al comprar.');
     if (k.canjeArs > 0 || k.entrega > 0) L.push('');
+    const sem = q.semanal !== false;
+    const linea = (c) => '- ' + (c.n === 1 ? 'En *1 cuota*: pagás *' + ars(c.cuota) + '* el mes que viene' : 'En *' + c.n + ' cuotas mensuales* de *' + ars(c.cuota) + '*') + (sem ? ' (o en ' + c.ns + ' cuotas semanales de ' + ars(c.sem) + ')' : '');
     k.eqs.forEach((e) => {
-      L.push((e.reco ? '⭐ ' : '📱 ') + '*' + nombreEq(e) + '*' + (e.reco ? ' · _recomendado_' : ''));
-      const det = [batTxt(e) ? '🔋 ' + batTxt(e) + '%' : '', e.estado, asis(e) ? '' : e.gar].filter(Boolean).join(' · '); if (det) L.push(det);
-      if ((e.accL || []).length) L.push('➕ Incluye: ' + e.accL.map((a) => (a.qty > 1 ? a.qty + ' × ' : '') + a.name).join(', '));
-      if (q.verContado !== false || !e.cuotas.length) L.push('💵 Contado: *' + usdT(e.usd) + '* (' + ars(e.contado) + ')');
-      if ((k.canjeArs > 0 || k.entrega > 0) && e.saldo > 0) L.push('➡️ Saldo: *' + ars(e.saldo) + '*');
+      L.push('*' + nombreEq(e) + '*' + (e.reco ? ' (te lo recomiendo)' : ''));
+      const det = [batTxt(e) ? 'Batería ' + batTxt(e) + '%' : '', e.estado, asis(e) ? '' : e.gar].filter(Boolean).join(' · '); if (det) L.push(det);
+      if ((e.accL || []).length) L.push('Incluye: ' + e.accL.map((a) => (a.qty > 1 ? a.qty + ' ' : '') + a.name).join(', '));
+      if (q.verContado !== false || !e.cuotas.length) L.push('Precio de contado: *' + usdT(e.usd) + '* (' + ars(e.contado) + ')');
+      if ((k.canjeArs > 0 || k.entrega > 0) && e.saldo > 0) L.push('Te queda por pagar: *' + ars(e.saldo) + '*');
       if (e.cuotas.length) { const mc = e.cuotas.find((c) => c.n === e.principal) || e.cuotas[0];
-        L.push('👉 ' + (k.entrega > 0 ? 'Entregás *' + ars(k.entrega) + '* y ' : '') + '*' + cqT(mc.n) + ' de ' + ars(mc.cuota) + '*' + (q.semanal !== false ? ' (o ' + mc.ns + ' semanales de ' + ars(mc.sem) + ')' : ''));
-        const otras = e.cuotas.filter((c) => c !== mc); if (otras.length) L.push('💳 También: ' + otras.map((c) => c.n + ' × ' + ars(c.cuota) + (q.semanal !== false ? ' (' + c.ns + ' sem. de ' + ars(c.sem) + ')' : '')).join('  ·  ')); }
+        L.push('', (k.entrega > 0 || k.canjeArs > 0 ? 'Y el resto lo pagás así:' : 'Formas de pago:'));
+        e.cuotas.slice().sort((a, b) => a.n - b.n).forEach((c) => L.push(linea(c))); }
+      if (q.tarjeta && e.saldo > 0) { const tj = tarjetaDe(e.saldo); if (tj.length) { L.push('', 'Con tarjeta de crédito:'); tj.forEach((t) => L.push('- ' + (t.n === 1 ? '1 pago' : t.n + ' cuotas') + ' de ' + ars(t.cuota))); } }
       L.push('');
     });
-    if (k.eqs.some((e) => e.cuotas.length)) L.push('Si te queda más cómodo, también te lo financiamos 🙌');
-    L.push('✅ Testeado' + (k.eqs.some((e) => !asis(e)) ? ' · 🛡️ Garantía iCLUB' : ''));
-    L.push('⏳ Válido hasta el ' + fHasta(hastaDe(q)));
-    L.push('💲 Cotizado con el dólar a ' + ars(k.rate) + '. Si el dólar cambia, cambia el valor de esta cotización.');
-    if (b.wa || b.ig) L.push('', [b.ig ? '📸 ' + b.ig : '', b.wa ? '📲 ' + b.wa : ''].filter(Boolean).join('  ·  '));
+    L.push('Todos nuestros equipos están testeados' + (k.eqs.some((e) => !asis(e)) ? ' y tienen garantía iCLUB' : '') + '.');
+    L.push('Precio válido hasta el ' + fHasta(hastaDe(q)) + '.');
+    L.push('Los pesos están calculados con el dólar a ' + ars(k.rate) + '. Si el dólar cambia, cambia el precio en pesos.');
+    if (b.wa || b.ig) L.push('', [b.ig ? 'Instagram: ' + b.ig : '', b.wa ? 'WhatsApp: ' + b.wa : ''].filter(Boolean).join(' · '));
     return L.join('\n');
   };
 
@@ -102,7 +110,7 @@
     if (n === 1) k.eqs[0].reco = false; /* con un solo equipo no hace falta marcar el recomendado */
     const chips = (e) => lvl >= 2 ? [] : [batTxt(e) ? ['Batería ' + batTxt(e) + '%', INK, '#fff', LINE] : null, e.estado ? [e.estado, INK, '#fff', LINE] : null, e.gar && !asis(e) ? [e.gar.replace('Garantía iCLUB', 'Garantía'), INK, '#fff', LINE] : null].concat((e.accL || []).map((a) => ['+ ' + (a.qty > 1 ? a.qty + ' ' : '') + a.name, ACC, '#fff', '#b3d4ff'])).filter(Boolean);
     const mainDe = (e) => e.cuotas.find((c) => c.n === e.principal) || e.cuotas[0];
-    let lvl = 0; const otrosDe = (e) => { if (lvl >= 1) return []; const m = mainDe(e); return e.cuotas.filter((c) => c !== m).map((c) => [c.n + ' × ' + ars(c.cuota) + (sem ? '  ·  ' + c.ns + ' sem. ' + ars(c.sem) : ''), INK, '#fff', LINE]); };
+    let lvl = 0; const otrosDe = (e) => { if (lvl >= 1) return []; const m = mainDe(e); return e.cuotas.filter((c) => c !== m).map((c) => [cqT(c.n) + ' de ' + ars(c.cuota) + (sem ? '  ·  o ' + c.ns + ' semanas de ' + ars(c.sem) : ''), INK, '#fff', LINE]); };
     /* Título en grande: hasta 2 renglones; si es muy largo baja el tamaño (y como último recurso, 3 renglones). */
     const wrap = (txt, max, size) => { setF(g, size, 700); const words = String(txt).split(/\s+/).filter(Boolean), lines = []; let cur = ''; words.forEach((w) => { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width <= max || !cur) cur = t; else { lines.push(cur); cur = w; } }); if (cur) lines.push(cur); return lines; };
     const titulo = (e, s, max) => { const txt = nombreEq(e) || 'Equipo'; for (let z = 76; z >= 40; z -= 2) { const l = wrap(txt, max, z * s); if (l.length <= 2) return { l, z: z * s }; } const z = 40 * s; return { l: wrap(txt, max, z).slice(0, 3), z }; };
@@ -172,7 +180,7 @@
       '<details class="cq-opts cq-o" data-o="canje"' + (q.oCanje || A.num(q.canje.val) > 0 ? ' open' : '') + '><summary>🔁 Le tomo un equipo (canje)' + (A.num(q.canje.val) > 0 ? ' · ' + esc(q.canje.desc || 'equipo') + ' ' + esc(q.canje.cur === 'USD' ? 'USD ' + q.canje.val : ars(A.num(q.canje.val))) : '') + '</summary><div class="cq-canje">' + inp('canje.desc', q.canje.desc, ' placeholder="¿Qué entrega? Ej: iPhone 11" aria-label="Qué entrega"') + inp('canje.val', q.canje.val, ' inputmode="decimal" placeholder="Le tomo…" aria-label="Valor de toma"') + sel('canje.cur', ['ARS', 'USD'], q.canje.cur) + '</div></details>' +
       '<details class="cq-opts cq-o" data-o="opts"' + (q.opts ? ' open' : '') + '><summary>⚙️ Más opciones · dólar ' + esc(ars(A.num(q.rate))) + (q.semanal !== false ? ' · con semanal' : '') + (q.verContado === false ? ' · sin contado' : '') + '</summary>' +
         '<div class="cq-grid4"><label class="f">Dólar del día' + inp('rate', q.rate, ' inputmode="decimal"') + '</label><label class="f">Puede pagar por mes $' + inp('presu', q.presu, ' inputmode="decimal" placeholder="opcional"') + '</label><label class="f cq-num">Válida (horas)' + inp('horas', q.horas, ' inputmode="numeric"') + '</label><label class="f">Redondear cuotas<select data-cot="redondeo">' + REDONDEOS.map((r) => '<option value="' + r[0] + '"' + (Number(q.redondeo) === r[0] ? ' selected' : '') + '>' + r[1] + '</option>').join('') + '</select></label></div>' +
-        '<label class="check cq-vercont"><input type="checkbox" data-cot="semanal"' + (q.semanal !== false ? ' checked' : '') + '> Mostrar pago semanal</label><label class="check cq-vercont"><input type="checkbox" data-cot="verContado"' + (q.verContado !== false ? ' checked' : '') + '> Mostrar precio de contado</label>' +
+        '<label class="check cq-vercont"><input type="checkbox" data-cot="semanal"' + (q.semanal !== false ? ' checked' : '') + '> Mostrar pago semanal</label><label class="check cq-vercont"><input type="checkbox" data-cot="verContado"' + (q.verContado !== false ? ' checked' : '') + '> Mostrar precio de contado</label><label class="check cq-vercont"><input type="checkbox" data-cot="tarjeta"' + (q.tarjeta ? ' checked' : '') + '> Mostrar cuotas con tarjeta (tabla de Ajustes)</label>' +
         '<div class="row-flex" style="gap:8px;align-items:center"><button type="button" class="btn-2 btn-sm" data-act="cot-recargos">⚙️ Recargos de cada cuota</button><span class="tiny muted">Tocá una cuota de la lista para escribir el monto a mano.</span></div></details></div>' +
       '<datalist id="cotClients">' + Object.entries(A.db.clients || {}).slice(0, 600).map(([ph, c]) => '<option value="' + esc(c.name || '') + '" data-ph="' + esc(ph) + '">' + esc(ph) + '</option>').join('') + '</datalist><datalist id="cotStock">' + stock().map((x) => '<option value="' + esc(stockLbl(x)) + '">').join('') + '</datalist></div>'; };
   /* Partes que cambian al escribir (sin redibujar los campos: no se pierde el foco). */
@@ -212,7 +220,7 @@
 
   /* ---------- Convertir en venta ---------- */
   A.cotVender = (id) => { const c = list().find((x) => x.id === id); if (!c) return; const k = A.cotCalc(migrar(A.clone(c.data)));
-    A.modal('Pasar a venta · ' + c.name, '<form id="cotVentaForm" class="grid" data-id="' + esc(id) + '"><label class="f">Equipo<select name="eq">' + k.eqs.map((e, i) => '<option value="' + i + '"' + (e.reco ? ' selected' : '') + '>' + esc(nombreEq(e) + ' · ' + usdT(e.usd)) + '</option>').join('') + '</select></label><label class="f">Cómo paga<select name="forma"><option value="contado">Contado</option>' + k.planes.map((n) => '<option value="' + n + '">' + cqT(n) + '</option>').join('') + '</select></label><p class="small muted">Se abre Registrar venta con todo cargado (cliente, equipo, precio, canje y cuotas). Revisás y confirmás ahí.</p><button class="btn-good">Pasar a Registrar venta</button></form>', { noFocus: true }); };
+    A.modal('Pasar a venta · ' + c.name, '<form id="cotVentaForm" class="grid" data-id="' + esc(id) + '"><label class="f">Equipo<select name="eq">' + k.eqs.map((e, i) => '<option value="' + i + '"' + (e.reco ? ' selected' : '') + '>' + esc(nombreEq(e) + ' · ' + usdT(e.usd)) + '</option>').join('') + '</select></label><label class="f">Cómo paga<select name="forma"><option value="contado">Contado</option>' + (() => { const e0 = k.eqs.find((e) => e.reco) || k.eqs[0], q0 = migrar(A.clone(c.data)); return (e0 ? e0.cuotas : k.planes.map((n) => ({ n }))).map((x) => '<option value="' + x.n + '">' + cqT(x.n) + (x.cuota ? ' de ' + ars(x.cuota) : '') + '</option>' + (q0.semanal !== false && x.sem ? '<option value="S' + x.n + '">' + x.ns + ' cuotas semanales de ' + ars(x.sem) + '</option>' : '')).join(''); })() + '</select></label><p class="small muted">Se abre Registrar venta con todo cargado (cliente, equipo, precio, canje y cuotas). Revisás y confirmás ahí.</p><button class="btn-good">Pasar a Registrar venta</button></form>', { noFocus: true }); };
   const aVenta = (c, ei, forma) => { const q = migrar(A.clone(c.data)), k = A.cotCalc(q), e = k.eqs[ei]; if (!e) throw Error('Equipo inválido.'); const pos = A.pos; pos.reset();
     const ph = d10(c.phone), key = Object.keys(A.db.clients || {}).find((p) => ph && d10(p) === ph);
     if (key) pos.client = key; else { pos.newClient = true; pos.nc.name = c.name; pos.nc.phone = String(c.phone || '').replace(/\D/g, ''); }
@@ -220,22 +228,24 @@
     if (it) pos.item = it.id; else { pos.newProduct = true; Object.assign(pos.np, { name: nombreEq(e), cat: 'Celulares', currency: 'USD', cost: String(e.costo), price: String(e.usdEq), stock: 1, spec: [e.color, batTxt(e) ? batTxt(e) + '% batería' : '', e.estado].filter(Boolean).join(' · ') }); }
     pos.cash = String(e.contado); pos.regalos = (e.accL || []).map((a) => ({ id: a.id, qty: a.qty }));
     if (k.canjeArs > 0) { pos.trade = true; pos.tr.model = q.canje.desc || 'Equipo en canje'; pos.tr.value = String(Math.round(k.canjeArs)); }
-    const pl = forma !== 'contado' && e.cuotas.find((x) => x.n === Number(forma));
-    if (pl) { pos.mode = 'financiado'; pos.adel = String(k.entrega || 0); pos.count = String(pl.n); pos.installment = String(pl.cuota); pos.freq = 'Mensual'; const d = new Date(); d.setMonth(d.getMonth() + 1); pos.firstDue = d.toISOString().slice(0, 10); }
+    const sem = /^S/.test(forma), pl = forma !== 'contado' && e.cuotas.find((x) => x.n === Number(String(forma).replace('S', '')));
+    if (pl) { pos.mode = 'financiado'; pos.adel = String(k.entrega || 0); pos.count = String(sem ? pl.ns : pl.n); pos.installment = String(sem ? pl.sem : pl.cuota); pos.freq = sem ? 'Semanal' : 'Mensual'; const d = new Date(); if (sem) d.setDate(d.getDate() + 7); else d.setMonth(d.getMonth() + 1); pos.firstDue = d.toISOString().slice(0, 10); }
     else { pos.mode = 'contado'; pos.paid = String(Math.max(0, e.contado - k.canjeArs)); pos.paidTouched = true; }
-    pos.cotId = c.id; };
+    pos.cotId = c.id;
+    /* Lo cotizado queda guardado en la venta: si toca un plan, se calcula con los recargos y el dólar DE ESA cotización, no con los de hoy. */
+    pos.cot = { id: c.id, name: c.name, f: new Date(c.data.creada || c.at || Date.now()).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }), rate: k.rate, rec: k.rec, red: Number(q.redondeo) || 0, contado: e.contado, canje: Math.round(k.canjeArs || 0), adel: k.entrega || 0, eq: nombreEq(e), forma: pl ? (sem ? pl.ns + ' cuotas semanales de ' + A.ars(pl.sem) : cqT(pl.n) + ' de ' + A.ars(pl.cuota)) : 'contado', count: pos.count, installment: pos.installment, freq: pos.freq, mode: pos.mode, paid: pos.paid, planes: e.cuotas.map((x) => x.n) }; };
 
   /* ---------- ⚙️ Recargos: % por cantidad de cuotas, cuáles ofrecer y redondeo (quedan guardados para las próximas) ---------- */
   A.cotRecargosModal = () => { const c = A.cotCfg(), q = draft(), rec = Object.assign({}, c.rec, q.rec || {}), ej = 100000;
     A.modal('⚙️ Recargos de las cuotas', '<form id="cotRecForm"><p class="small muted">Recargo sobre el saldo para cada plan. Tildá los que querés ofrecer siempre. Ejemplo con un saldo de ' + ars(ej) + '.</p><div class="table-wrap"><table class="table cq-rec"><thead><tr><th>Ofrecer</th><th>Cuotas</th><th>Recargo %</th><th class="num">Total</th><th class="num">Cuota</th></tr></thead><tbody>' +
       Object.keys(DEF_REC).map(Number).map((n) => { const p = Number(rec[n]) || 0, tot = ej * (1 + p / 100); return '<tr><td><input type="checkbox" name="o' + n + '"' + (q.planes.includes(n) ? ' checked' : '') + ' style="width:20px;height:20px;min-height:0"></td><td><b>' + n + '</b></td><td><input name="r' + n + '" inputmode="decimal" value="' + esc(p) + '" style="width:90px" data-n="' + n + '"></td><td class="num" data-tot="' + n + '">' + ars(tot) + '</td><td class="num" data-cu="' + n + '">' + ars(tot / n) + '</td></tr>'; }).join('') +
-      '</tbody></table></div><label class="f" style="margin-top:10px">Redondear cuotas<select name="red">' + REDONDEOS.map((r) => '<option value="' + r[0] + '"' + (Number(q.redondeo) === r[0] ? ' selected' : '') + '>' + r[1] + '</option>').join('') + '</select></label><div class="row-flex" style="margin-top:12px"><button class="btn-good">Guardar</button><button type="button" class="btn-2" data-act="cot-rec-def">Volver a los de siempre</button></div><p class="small muted">Se aplica a esta cotización y a las nuevas. Las ya enviadas no cambian.</p></form>', { noFocus: true }); };
+      '</tbody></table></div><label class="f" style="margin-top:10px">Redondear cuotas<select name="red">' + REDONDEOS.map((r) => '<option value="' + r[0] + '"' + (Number(q.redondeo) === r[0] ? ' selected' : '') + '>' + r[1] + '</option>').join('') + '</select></label><div class="row-flex" style="margin-top:12px"><button class="btn-good">Guardar</button><button type="button" class="btn-2" data-act="cot-rec-def">Volver a los de siempre</button></div><p class="small muted">Es la misma tabla de Ajustes y de Registrar venta: cambia en todos lados. Las cotizaciones ya enviadas mantienen sus números.</p></form>', { noFocus: true }); };
   document.addEventListener('input', (ev) => { const el = ev.target; if (!el.closest || !el.closest('#cotRecForm') || !el.dataset.n) return; const n = Number(el.dataset.n), tot = 100000 * (1 + A.num(el.value) / 100); const t = A.$('[data-tot="' + n + '"]'), cu = A.$('[data-cu="' + n + '"]'); if (t) t.textContent = ars(tot); if (cu) cu.textContent = ars(tot / n); });
   document.addEventListener('click', (ev) => { if (!ev.target.closest('[data-act="cot-rec-def"]')) return; ev.preventDefault(); const f = A.$('#cotRecForm'); if (!f) return; Object.entries(DEF_REC).forEach(([n, p]) => { f.elements['r' + n].value = p; f.elements['r' + n].dispatchEvent(new Event('input', { bubbles: true })); f.elements['o' + n].checked = [3, 6, 9, 12].includes(Number(n)); }); f.elements.red.value = '500'; });
   document.addEventListener('submit', (ev) => { const f = ev.target; if (f.id !== 'cotRecForm') return; ev.preventDefault(); const rec = {}, of = [];
     Object.keys(DEF_REC).forEach((n) => { rec[n] = Math.max(0, A.num(f.elements['r' + n].value)); if (f.elements['o' + n].checked) of.push(Number(n)); }); if (!of.length) { A.toast('Tildá al menos un plan para ofrecer.', true); return; } const red = Number(f.elements.red.value) || 0;
     const q = draft(); q.rec = rec; q.planes = of.slice(); q.redondeo = red; q.manual = {};
-    A.act(async () => { const next = A.clone(A.db); next.settings = Object.assign({}, next.settings, { cot: { rec, ofrecer: of, redondeo: red } }); await A.saveDb(next, 'Recargos del cotizador actualizados'); A.closeModal(); refrescarPanel(); }, 'Recargos guardados.'); });
+    A.act(async () => { const next = A.clone(A.db); const aj = Object.assign({}, (next.settings && next.settings.recargos) || {}); Object.keys(aj).forEach((n) => { if (rec[n] != null) aj[n] = rec[n]; }); next.settings = Object.assign({}, next.settings, { cot: { rec, ofrecer: of, redondeo: red }, recargos: aj }); await A.saveDb(next, 'Recargos actualizados (cotizador, Registrar venta y Ajustes)'); A.closeModal(); refrescarPanel(); }, 'Recargos guardados.'); });
 
   /* ---------- Eventos ---------- */
   const desdeStock = (e, val, q) => { const it = stock().find((x) => stockLbl(x) === val); if (!it) { e.inv = ''; return false; } e.inv = it.id; e.modelo = it.name; e.cap = it.spec || ''; e.costo = String(M.r2(it.moneda === 'ARS' ? Number(it.costo || 0) / (Number(q.rate) || A.rate()) : Number(it.costo || 0))); e.precio = ''; return true; };
