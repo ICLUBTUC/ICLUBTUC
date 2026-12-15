@@ -20,6 +20,7 @@
 <link rel="canonical" href="https://iclub-blue.vercel.app/producto">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230A84FF'/%3E%3Crect x='27' y='16' width='10' height='32' rx='3' fill='%23fff'/%3E%3C/svg%3E">
 <script src="./analytics.js" defer></script>
+<link rel="stylesheet" href="./iclub-store.css?v=20261215-r66">
 <script src="./support.js"></script>
 <script src="./iclub-data.js"></script>
 </head>
@@ -59,6 +60,9 @@
     .det-imgcol > div{max-width:320px; margin:0 auto; min-height:0 !important; aspect-ratio:1/1 !important; border-radius:22px !important;}
     .det-info h1{font-size:34px !important;}
     .det-info{gap:14px !important;}
+    .det-info > div[style*="row-reverse"]{flex-direction:column-reverse !important; align-items:flex-start !important; gap:10px !important;}
+    .det-info > div[style*="row-reverse"] > div{flex-wrap:wrap !important; row-gap:2px !important;}
+    .det-info [data-zt-condrow]{text-align:right; padding-left:14px;}
   }
   .prod-block{display:none !important;}
   .rec-block{display:none !important;}

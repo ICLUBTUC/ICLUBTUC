@@ -1,0 +1,67 @@
+/* ICLUB · capa visual de la tienda pública.
+   Solo cambia cómo se ve: no toca precios, carrito, filtros ni botones.
+   Para volver atrás: sacar la línea <link ... iclub-store.css> de cada página. */
+
+:root{--zs-blue:#0A84FF;--zs-blue-ink:#0062CC;--zs-ink:#1D1D1F;--zs-ease:cubic-bezier(.22,1,.36,1);}
+html{-webkit-tap-highlight-color:transparent;}
+::selection{background:rgba(10,132,255,.18);}
+
+/* Foco visible y prolijo al navegar con teclado. */
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[role="button"]:focus-visible{
+  outline:2.5px solid var(--zs-blue) !important;outline-offset:3px !important;border-radius:12px;}
+
+/* Botones: respuesta al tocar. */
+button,[data-add],[data-zt-buy],a[style*="border-radius:980px"],a[style*="border-radius: 980px"]{
+  -webkit-user-select:none;user-select:none;}
+button:not(:disabled):active,[data-add]:active,[data-zt-buy]:active{transform:scale(.97);transition:transform .12s var(--zs-ease) !important;}
+
+/* ---- Tarjetas de producto ------------------------------------------- */
+[data-nv-card],[data-appl-card],[data-cat-card],[data-zt-recstatic]{
+  border:1px solid rgba(0,0,0,.055) !important;}
+
+/* La financiación propia es el diferencial: la cuota pasa a ser una pastilla
+   azul que se ve de un vistazo; la de tarjeta queda como dato secundario. */
+[data-zt-cuota]{
+  display:inline-flex !important;align-items:center;gap:6px;width:max-content;max-width:100%;box-sizing:border-box;
+  background:rgba(10,132,255,.09) !important;color:var(--zs-blue-ink) !important;
+  font-size:12.5px !important;font-weight:650 !important;letter-spacing:-.005em !important;line-height:1.25 !important;
+  padding:4px 10px 4px 9px !important;border-radius:999px !important;margin:6px 0 3px !important;white-space:nowrap;}
+[data-zt-cuota]::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--zs-blue);flex:none;}
+[data-zt-cuotatj]{color:#6E6E73 !important;font-weight:500 !important;}
+
+/* Carteles OFERTA / ÚLTIMA UNIDAD: más finos. */
+[data-zt-oferta-html] span{box-shadow:0 4px 12px -6px rgba(0,0,0,.35);}
+
+@media (max-width:700px){
+  /* En el celular la foto de la tarjeta mide ~100 px: el cartel se achica
+     para no cortarse ("ÚLTIMA UNIDA"). */
+  [data-nv-img] [data-zt-oferta-html],[data-appl-imgwrap] [data-zt-oferta-html],[data-cc-imgwrap] [data-zt-oferta-html]{
+    top:6px !important;left:6px !important;gap:4px !important;max-width:calc(100% - 12px);}
+  [data-nv-img] [data-zt-oferta-html] span,[data-appl-imgwrap] [data-zt-oferta-html] span,[data-cc-imgwrap] [data-zt-oferta-html] span,
+  [data-nv-img] [data-zt-ultima],[data-appl-imgwrap] [data-zt-ultima],[data-cc-imgwrap] [data-zt-ultima]{
+    font-size:8.5px !important;letter-spacing:.03em !important;padding:3px 7px !important;white-space:normal !important;line-height:1.15 !important;max-width:100%;box-sizing:border-box;text-align:center;border-radius:9px !important;}
+
+  /* La flecha de la tarjeta se montaba sobre "18 con tarjeta de…": en el
+     celular se saca (toda la tarjeta ya se toca para entrar). */
+  [data-cc-arrow],[data-appl-arrow]{display:none !important;}
+  [data-zt-cuota]{font-size:11.5px !important;padding:3px 9px 3px 8px !important;}
+}
+
+/* ---- Ficha de producto ---------------------------------------------- */
+@media (max-width:440px){
+  /* "Agregar al carrito" se partía en dos renglones. */
+  [data-add]{font-size:14.5px !important;white-space:nowrap;padding:0 8px !important;min-width:0;}
+  [data-add] svg{display:none;}
+}
+
+/* ---- Finalizar compra ----------------------------------------------- */
+/* En el celular "Cód. postal" se salía de la pantalla (la página se corría
+   hacia el costado). Los campos ahora nunca son más anchos que su lugar. */
+#dc-root input,#dc-root select,#dc-root textarea{min-width:0;max-width:100%;box-sizing:border-box;}
+#dc-root input,#dc-root textarea{transition:border-color .2s,box-shadow .2s,background .2s;}
+#dc-root input:focus,#dc-root textarea:focus{border-color:var(--zs-blue) !important;background:#fff !important;box-shadow:0 0 0 4px rgba(10,132,255,.14);outline:none;}
+
+/* Movimiento reducido: sin animaciones para quien lo pide en su teléfono. */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important;}
+}

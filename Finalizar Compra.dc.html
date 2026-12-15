@@ -20,6 +20,7 @@
 <link rel="canonical" href="https://iclub-blue.vercel.app/comprar">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230A84FF'/%3E%3Crect x='27' y='16' width='10' height='32' rx='3' fill='%23fff'/%3E%3C/svg%3E">
 <script src="./analytics.js" defer></script>
+<link rel="stylesheet" href="./iclub-store.css?v=20261215-r66">
 <script src="./support.js"></script>
 <script src="./iclub-data.js"></script>
 </head>
@@ -356,17 +357,17 @@ class Component extends DCLogic {
         if (!s.items.length) return;
         if (s.entrega === 'envio' && !s.dir.trim()) { this.setState({ err: 'Completá la dirección de envío.' }); return; }
         if (!s.factName.trim() || !s.dni.trim()) { this.setState({ err: 'Completá nombre y DNI para la facturación.' }); return; }
-        const pago = s.pago === 'transferencia' ? 'Transferencia al alias ICLUBTUC \u2014 te paso el comprobante por ac\u00e1'
+        const pago = s.pago === 'transferencia' ? 'Transferencia al alias ICLUBTUC - te paso el comprobante por ac\u00e1'
           : s.pago === 'efectivo' ? 'Efectivo'
-          : 'Tarjeta \u2014 espero el link de pago';
+          : 'Tarjeta - espero el link de pago';
         const lines = ['Hola ICLUB! Quiero confirmar mi pedido:'];
         s.items.forEach((it) => {
-          lines.push('\u2022 ' + it.qty + ' x ' + it.name + ' \u2014 ' + this._ars(it.usd * rate) + ' c/u');
+          lines.push('- ' + it.qty + ' x ' + it.name + ' - ' + this._ars(it.usd * rate) + ' c/u');
           if (cargUsd && this._esCel(it)) lines.push(this._cargOf(it) ? '   Con cargador ORIGINAL (+' + this._ars(cargUsd * rate) + ' c/u)' : '   Con cargador certificado de regalo');
         });
         lines.push('Entrega: ' + (s.entrega === 'retiro' ? 'Retiro en el local' : ('Env\u00edo a ' + s.dir + (s.city ? ', ' + s.city : '') + (s.cp ? ' (CP ' + s.cp + ')' : ''))));
         lines.push('Pago: ' + pago);
-        lines.push('Facturaci\u00f3n: ' + s.factName + ' \u2014 DNI ' + s.dni);
+        lines.push('Facturaci\u00f3n: ' + s.factName + ' - DNI ' + s.dni);
         lines.push('Total: ' + this._ars(totalUsd * rate) + ' (' + this._usd(totalUsd) + ')');
         this._persist();
         /* El pedido ya salió: el carrito se vacía para que el cliente no lo

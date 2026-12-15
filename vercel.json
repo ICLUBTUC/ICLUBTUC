@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/chequeo",
+      "destination": "/chequeo.html"
+    },
+    {
+      "source": "/ahorro",
+      "destination": "/ahorro.html"
+    },
+    {
       "source": "/canje",
       "destination": "/canje.html"
     },

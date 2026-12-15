@@ -37,7 +37,12 @@
     + '@media (max-width:1010px){#zt-shared-topbar .zt-topnav{display:none !important;}#zt-shared-topbar .zt-burger{display:inline-flex !important;}#zt-shared-topbar .zt-acct-text{display:none !important;}#zt-shared-topbar .zt-acct{padding:8px !important;gap:0 !important;}}'
     + '@media (max-width:1010px){#zt-shared-topbar .zt-search-btn span{display:none !important;}#zt-shared-topbar .zt-search-btn{width:38px;padding:0 !important;justify-content:center;}}'
     + '#zt-shared-topbar .zt-topnav a{white-space:nowrap;}'
-    + '@media (max-width:1080px){#zt-shared-topbar .zt-topnav a{font-size:14px;padding:9px 10px;}#zt-shared-topbar > div{gap:12px !important;padding:0 18px !important;}#zt-shared-topbar .zt-acct-text{display:none !important;}#zt-shared-topbar .zt-acct{padding:8px !important;gap:0 !important;}}';
+    + '@media (max-width:1080px){#zt-shared-topbar .zt-topnav a{font-size:14px;padding:9px 10px;}#zt-shared-topbar > div{gap:12px !important;padding:0 18px !important;}#zt-shared-topbar .zt-acct-text{display:none !important;}#zt-shared-topbar .zt-acct{padding:8px !important;gap:0 !important;}}'
+    /* La barra se acomoda sola al ancho real: primero se compacta (menos aire,
+       sin la palabra "Buscar" ni "Mi cuenta") y, si igual no entra, pasa al
+       menú de tres rayas. Antes, en 1280 px, "Mi cuenta" quedaba afuera. */
+    + '#zt-shared-topbar.zt-fit1 .zt-topnav a{font-size:14px;padding:9px 10px;}#zt-shared-topbar.zt-fit1 > div{gap:12px !important;}#zt-shared-topbar.zt-fit1 .zt-acct-text,#zt-shared-topbar.zt-fit1 .zt-search-btn span{display:none !important;}#zt-shared-topbar.zt-fit1 .zt-acct{padding:8px !important;gap:0 !important;}#zt-shared-topbar.zt-fit1 .zt-search-btn{width:38px;padding:0 !important;justify-content:center;}'
+    + '#zt-shared-topbar.zt-fit2 .zt-topnav{display:none !important;}#zt-shared-topbar.zt-fit2 .zt-burger{display:inline-flex !important;}';
   var fl = document.createElement('link'); fl.rel = 'stylesheet'; fl.href = 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap'; document.head.appendChild(fl);
   var style = document.createElement('style');
   style.textContent = css;
@@ -127,14 +132,27 @@
     document.body.insertBefore(bar, document.body.firstChild);
     // active underline
     var loc = decodeURIComponent(location.pathname + ' ' + location.href);
-    var page = /Apple ICLUB/i.test(loc) ? 'apple'
-      : /Android ICLUB/i.test(loc) ? 'android'
-      : /Smart TV ICLUB/i.test(loc) ? 'tv'
+    var page = /Apple ICLUB|\/apple(\?|#|$| )/i.test(loc) ? 'apple'
+      : /Android ICLUB|\/android(\?|#|$| )/i.test(loc) ? 'android'
+      : /Smart TV ICLUB|\/smart-tv/i.test(loc) ? 'tv'
       : /Y mas ICLUB|y-mas|accesorios/i.test(loc) ? 'acc' : '';
     if (page) {
       var act = bar.querySelector('[data-zt-page="' + page + '"]');
       if (act) act.classList.add('zt-nav-active');
     }
+    function over() {
+      var row = bar.firstElementChild; if (!row) return false;
+      var W = document.documentElement.clientWidth, r = 0;
+      Array.prototype.forEach.call(row.children, function (c) { var b = c.getBoundingClientRect(); if (b.width && b.right > r) r = b.right; });
+      return r > W - 8 || row.scrollWidth > row.clientWidth + 1;
+    }
+    function fit() {
+      bar.classList.remove('zt-fit1', 'zt-fit2');
+      if (over()) { bar.classList.add('zt-fit1'); if (over()) bar.classList.add('zt-fit2'); }
+    }
+    fit(); window.addEventListener('resize', fit);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    window.addEventListener('load', fit);
     var burger = document.getElementById('zt-shared-burger');
     var menu = document.getElementById('zt-shared-mobile-menu');
     if (burger && menu) {

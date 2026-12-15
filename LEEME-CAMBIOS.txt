@@ -1,17 +1,29 @@
-ICLUB · Actualización 13/12/2026 · trae también todo lo del 12/12 (que no estaba subido)
+ICLUB - actualizacion 15/12/2026 (r66)
 
-1) Subí todos estos archivos a GitHub y reemplazá los que ya existen.
-2) En Supabase > SQL Editor ejecutá de nuevo migraciones/18-portal-ahorro.sql (se puede correr más de una vez).
-   Así el cliente ve en el portal si su plan es en pesos.
-3) Entrá a Ajustes > Financiación propia, revisá los % y tocá "Guardar recargos" una vez,
-   así la página pública queda con la misma tabla.
+Este zip REEMPLAZA al r65: trae todo lo del r65 (premio por puntualidad,
+interes por atraso, plan de ahorro con cuota fija, WhatsApp arreglado,
+auditoria de la pagina) + la primera etapa del rediseño de la tienda.
+Si ya subiste el r65, igual subi este: no pasa nada.
 
-Qué trae:
-- Cotizador y Registrar venta conectados (una sola tabla de recargos, lo cotizado pasa igual a la venta, también semanal).
-- Mensaje de la cotización por WhatsApp: sin emojis y con cada forma de pago en su línea
-  ("En 1 cuota: pagás $X el mes que viene (o en 4 cuotas semanales de $Y)").
-  Opción "Mostrar cuotas con tarjeta" (en Más opciones), con la tabla de tarjeta de Ajustes.
-- Comprobantes de ventas en cuotas sin precio de contado, recargo ni total.
-- Plan de ahorro en pesos: al crear o editar un plan elegís "Moneda del plan: Dólares o Pesos".
-  En pesos todo se ve en pesos (ficha, aportes, avisos, PDF y portal del cliente).
-  Si pasás un plan de dólares a pesos, lo aportado se convierte con los pesos que realmente entraron.
+REDISEÑO DE LA TIENDA (solo visual, no cambia precios, carrito ni botones)
+- Barra de arriba: en computadoras comunes (1280 px) "Mi cuenta" quedaba
+  afuera de la pantalla y la pagina se corria al costado. Ahora se acomoda
+  sola al ancho. Tambien se marca en que seccion estas (Apple, Android...).
+- Tarjetas: la cuota con ICLUB ("6 cuotas de ARS ...") ahora es una
+  pastilla azul que se ve de un vistazo; la de tarjeta queda mas suave.
+- Celular: carteles OFERTA / ULTIMA UNIDAD ya no se cortan; la flecha de
+  las tarjetas ya no tapa el precio con tarjeta; "Agregar al carrito"
+  entra en un renglon.
+- Finalizar compra en celular: el campo "Cod. postal" se salia de la
+  pantalla y la pagina se movia de costado. Arreglado. Los campos se
+  marcan en azul al escribir.
+- Todo esta en un archivo nuevo: iclub-store.css. Para volver atras,
+  se saca esa linea de cada pagina.
+
+COMO SUBIRLO
+1) GitHub > ICLUBTUC > Add file > Upload files > arrastrar todo el contenido
+   de esta carpeta (respetando la carpeta migraciones) > Commit.
+2) Supabase > SQL Editor > New query > pegar TODO el contenido de
+   migraciones/18-portal-ahorro.sql > Run. (Si ya lo corriste con el r65,
+   no hace falta de nuevo.)
+3) Esperar 1 minuto y recargar con Ctrl+F5.

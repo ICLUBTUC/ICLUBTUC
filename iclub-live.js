@@ -1263,7 +1263,7 @@
           var b = document.createElement('button');
           b.setAttribute('data-zt-arr', dir);
           b.setAttribute('aria-label', dir === 'l' ? 'Anterior' : 'Siguiente');
-          b.style.cssText = 'position:absolute;top:calc(50% + 30px);' + (dir === 'l' ? 'left:-16px;' : 'right:-16px;') + 'transform:translateY(-50%);width:46px;height:46px;border-radius:980px;border:1px solid rgba(0,0,0,.08);background:#fff;box-shadow:0 12px 30px -12px rgba(0,0,0,.35);cursor:pointer;display:none;align-items:center;justify-content:center;color:#1D1D1F;z-index:5;';
+          b.style.cssText = 'position:absolute;top:calc(50% + 30px);' + (dir === 'l' ? 'left:' : 'right:') + (window.innerWidth < 680 ? '2px;' : '-16px;') + 'transform:translateY(-50%);width:46px;height:46px;border-radius:980px;border:1px solid rgba(0,0,0,.08);background:#fff;box-shadow:0 12px 30px -12px rgba(0,0,0,.35);cursor:pointer;display:none;align-items:center;justify-content:center;color:#1D1D1F;z-index:5;';
           b.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="' + (dir === 'l' ? 'M15 18l-6-6 6-6' : 'M9 6l6 6-6 6') + '"></path></svg>';
           b.addEventListener('click', function () { grid.scrollBy({ left: (dir === 'l' ? -1 : 1) * Math.max(246, grid.clientWidth - 80), behavior: 'smooth' }); });
           block.appendChild(b);
@@ -1412,7 +1412,8 @@
   function chipEl(txt, bg) {
     var s = document.createElement('span');
     s.textContent = txt;
-    s.style.cssText = 'background:' + bg + ';color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.09em;padding:6px 12px;border-radius:980px;font-family:inherit;white-space:nowrap;';
+    var ch = window.innerWidth < 560; /* En el celular las fotos de las tarjetas son chicas: el cartel se achica para que no se corte. */
+    s.style.cssText = 'background:' + bg + ';color:#fff;font-size:' + (ch ? '9px' : '10.5px') + ';font-weight:700;letter-spacing:' + (ch ? '.03em' : '.09em') + ';padding:' + (ch ? '4px 7px' : '6px 12px') + ';border-radius:980px;font-family:inherit;white-space:nowrap;max-width:100%;';
     return s;
   }
   /* Botón de WhatsApp en la ficha, con el equipo y el precio ya escritos en el

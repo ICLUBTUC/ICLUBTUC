@@ -21,7 +21,7 @@
 
   /* ---------- Historial ---------- */
   A.ahHist = (p, txt) => { p.hist = (p.hist || []).concat([{ at: new Date().toISOString(), by: yo(), txt: String(txt).slice(0, 300) }]); };
-  const CAMPOS = { name: 'nombre', phone: 'celular', equipo: 'equipo', color: 'color', usd: 'precio', pagos: 'pagos', freq: 'frecuencia', inicio: 'primer pago', medio: 'medio', incluye: 'incluye', estadoEq: 'estado del equipo' };
+  const CAMPOS = { name: 'nombre', phone: 'celular', equipo: 'equipo', color: 'color', usd: 'precio', pagos: 'pagos', freq: 'frecuencia', inicio: 'primer pago', medio: 'medio', incluye: 'incluye', estadoEq: 'estado del equipo', cuotaFija: 'cuota fija', moneda: 'moneda' };
   A.ahDiff = (p, datos) => Object.keys(CAMPOS).filter((k) => datos[k] !== undefined && String(p[k] == null ? '' : p[k]) !== String(datos[k] == null ? '' : datos[k])).map((k) => CAMPOS[k] + ' ' + (k === 'usd' ? usd(p[k] || 0) : (p[k] || '—')) + ' → ' + (k === 'usd' ? usd(datos[k]) : datos[k])).join(', ');
 
   /* ---------- Cuentas: lo aportado por tipo ---------- */
