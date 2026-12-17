@@ -1,29 +1,10 @@
-ICLUB - actualizacion 15/12/2026 (r66)
+ICLUB - arreglo 17/12/2026 (r67)
 
-Este zip REEMPLAZA al r65: trae todo lo del r65 (premio por puntualidad,
-interes por atraso, plan de ahorro con cuota fija, WhatsApp arreglado,
-auditoria de la pagina) + la primera etapa del rediseño de la tienda.
-Si ya subiste el r65, igual subi este: no pasa nada.
+- Ficha del cliente: las cuotas pendientes se veian como cuadros negros.
+  Ahora se ven claras como antes.
+- Si el cliente esta atrasado y el interes por atraso esta apagado, la
+  ficha lo avisa con un link a Ajustes. Cuando esta activo, muestra
+  "interes por atraso $X" en Atrasado y en la cuota.
 
-REDISEÑO DE LA TIENDA (solo visual, no cambia precios, carrito ni botones)
-- Barra de arriba: en computadoras comunes (1280 px) "Mi cuenta" quedaba
-  afuera de la pantalla y la pagina se corria al costado. Ahora se acomoda
-  sola al ancho. Tambien se marca en que seccion estas (Apple, Android...).
-- Tarjetas: la cuota con ICLUB ("6 cuotas de ARS ...") ahora es una
-  pastilla azul que se ve de un vistazo; la de tarjeta queda mas suave.
-- Celular: carteles OFERTA / ULTIMA UNIDAD ya no se cortan; la flecha de
-  las tarjetas ya no tapa el precio con tarjeta; "Agregar al carrito"
-  entra en un renglon.
-- Finalizar compra en celular: el campo "Cod. postal" se salia de la
-  pantalla y la pagina se movia de costado. Arreglado. Los campos se
-  marcan en azul al escribir.
-- Todo esta en un archivo nuevo: iclub-store.css. Para volver atras,
-  se saca esa linea de cada pagina.
-
-COMO SUBIRLO
-1) GitHub > ICLUBTUC > Add file > Upload files > arrastrar todo el contenido
-   de esta carpeta (respetando la carpeta migraciones) > Commit.
-2) Supabase > SQL Editor > New query > pegar TODO el contenido de
-   migraciones/18-portal-ahorro.sql > Run. (Si ya lo corriste con el r65,
-   no hace falta de nuevo.)
-3) Esperar 1 minuto y recargar con Ctrl+F5.
+COMO SUBIRLO: GitHub > Add file > Upload files > arrastrar estos archivos
+> Commit. Esperar 1 minuto y recargar con Ctrl+F5. No hay SQL.
