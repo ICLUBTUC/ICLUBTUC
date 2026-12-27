@@ -280,6 +280,9 @@
     db.nextNc = nc; db.clients[key] = { ...c, movs }; return db;
   };
   /* Mora configurada en Ajustes: % por día de atraso, con días de gracia y tope. */
+  /* Interés por atraso total de un cliente (suma de sus cuotas vencidas). */
+  A.moraDe = (x) => { if (!x || !x.planes) return 0; const d0 = (d) => { const z = new Date(d); z.setHours(0, 0, 0, 0); return z; }, hoy = d0(new Date());
+    return x.planes.reduce((a, { pc }) => a + ((pc && pc.cuotas) || []).filter((q) => !q.done && q.dt && d0(q.dt) < hoy).reduce((s2, q) => s2 + A.mora(q.req - q.paid, Math.round((hoy - d0(q.dt)) / 864e5)), 0), 0); };
   A.mora = (falta, dias) => { const st = A.db.settings || {}, pct = A.pct(st.mora); if (!(pct > 0) || !(dias > 0)) return 0; const d = Math.max(0, dias - A.num(st.moraGracia ?? 3)); if (!d) return 0; let p = pct * d; const tope = A.pct(st.moraTope ?? 20); if (tope > 0) p = Math.min(p, tope); return Math.round(falta * p / 100); };
   /* Contrato de financiación en PDF (mismo contenido que el portal anterior). */
   A.planPdf = async (phone, doc) => {

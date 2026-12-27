@@ -1,10 +1,14 @@
-ICLUB - arreglo 17/12/2026 (r67)
+ICLUB - 17/12/2026 (r69) - reemplaza al r68
 
-- Ficha del cliente: las cuotas pendientes se veian como cuadros negros.
-  Ahora se ven claras como antes.
-- Si el cliente esta atrasado y el interes por atraso esta apagado, la
-  ficha lo avisa con un link a Ajustes. Cuando esta activo, muestra
-  "interes por atraso $X" en Atrasado y en la cuota.
+COTIZADOR
+- La imagen de la cotizacion trae abajo un recuadro "RECOMENDADO - Suma el
+  cargador original + $135.000": con el cargador original la garantia es
+  mas amplia; si no lo suma, se le regala un cargador certificado.
+- El mensaje de WhatsApp de la cotizacion dice lo mismo.
+- Se apaga o se cambia el precio en "Mas opciones" de cada cotizacion
+  (casilla "Recomendar cargador original" y "Cargador original $").
 
-COMO SUBIRLO: GitHub > Add file > Upload files > arrastrar estos archivos
-> Commit. Esperar 1 minuto y recargar con Ctrl+F5. No hay SQL.
+CLIENTES (lo del r68)
+- En la lista sale "+ interes $X" al lado del atraso.
+
+Subir a GitHub como siempre. No hay SQL. Recargar con Ctrl+F5.

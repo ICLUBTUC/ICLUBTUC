@@ -21,9 +21,12 @@
   A.cotCfg = () => { const s = (A.db && A.db.settings) || {}, c = s.cot || {}, aj = {}; Object.keys(s.recargos || {}).forEach((n) => { const v = s.recargos[n]; if (v !== '' && v != null && Number.isFinite(Number(v))) aj[n] = Number(v); }); return { rec: Object.assign({}, aj, DEF_REC, c.rec || {}), ofrecer: Array.isArray(c.ofrecer) && c.ofrecer.length ? c.ofrecer.map(Number) : [3, 6, 9, 12], redondeo: c.redondeo != null ? Number(c.redondeo) : 500 }; };
   A.cotRecargo = (costo) => { const c = Number(costo) || 0; return c < 500 ? 50 : c < 800 ? 70 : 90; };
   const eqVacio = () => ({ inv: '', modelo: '', cap: '', color: '', bat: '', estado: 'Usado premium', gar: 'Garantía iCLUB 1 mes', costo: '', precio: '', det: false });
-  const nuevo = () => { const c = A.cotCfg(); return { id: null, name: '', phone: '', rate: A.rate(), rec: Object.assign({}, c.rec), horas: 48, presu: '', planes: c.ofrecer.slice(), redondeo: c.redondeo, verContado: true, semanal: true, manual: {}, canje: { desc: '', val: '', cur: 'ARS' }, entrega: '', eqs: [eqVacio()], reco: 0, creada: new Date().toISOString(), opts: false }; };
+  /* Cargador original recomendado: se ofrece aparte, con su precio (por defecto $135.000). */
+  const CARG_DEF = () => { const c = ((A.db && A.db.settings) || {}).cot || {}; return A.num(c.cargMonto) > 0 ? A.num(c.cargMonto) : 135000; };
+  const cargOn = (q) => q.cargador !== false && A.num(q.cargMonto) > 0;
+  const nuevo = () => { const c = A.cotCfg(); return { id: null, name: '', phone: '', rate: A.rate(), rec: Object.assign({}, c.rec), horas: 48, presu: '', planes: c.ofrecer.slice(), redondeo: c.redondeo, verContado: true, semanal: true, cargador: true, cargMonto: String(CARG_DEF()), manual: {}, canje: { desc: '', val: '', cur: 'ARS' }, entrega: '', eqs: [eqVacio()], reco: 0, creada: new Date().toISOString(), opts: false }; };
   /* Cotizaciones guardadas con la versión anterior: recargo a mano → precio fijo. */
-  const migrar = (q) => { (q.eqs || []).forEach((e) => { if (e.precio == null) e.precio = e.recManual && e.rec !== '' && e.rec != null ? String(r2(A.num(e.costo) + A.num(e.rec))) : ''; }); if (q.canje && q.canje.on === false) q.canje = { desc: '', val: '', cur: q.canje.cur || 'ARS' };
+  const migrar = (q) => { if (q.cargMonto == null) q.cargMonto = String(CARG_DEF()); (q.eqs || []).forEach((e) => { if (e.precio == null) e.precio = e.recManual && e.rec !== '' && e.rec != null ? String(r2(A.num(e.costo) + A.num(e.rec))) : ''; }); if (q.canje && q.canje.on === false) q.canje = { desc: '', val: '', cur: q.canje.cur || 'ARS' };
     /* Versión con coeficiente único: se respeta el mismo recargo para todas las cuotas, así los montos no cambian. */
     if (!q.rec) { const pc = q.coef != null ? r2((Number(q.coef) - 1) * 100) : null; q.rec = pc != null ? Object.fromEntries(Object.keys(DEF_REC).map((n) => [n, pc])) : Object.assign({}, A.cotCfg().rec); }
     if (typeof q.redondeo === 'boolean' || q.redondeo == null) q.redondeo = q.redondeo === false ? 0 : 500; if (q.verContado == null) q.verContado = true; if (q.semanal == null) q.semanal = true; if (!q.manual) q.manual = {}; delete q.coef; return q; };
@@ -80,6 +83,7 @@
       if (q.tarjeta && e.saldo > 0) { const tj = tarjetaDe(e.saldo); if (tj.length) { L.push('', 'Con tarjeta de crédito:'); tj.forEach((t) => L.push('- ' + (t.n === 1 ? '1 pago' : t.n + ' cuotas') + ' de ' + ars(t.cuota))); } }
       L.push('');
     });
+    if (cargOn(q)) L.push('*Te recomendamos sumar el cargador original* por *' + ars(A.num(q.cargMonto)) + '* más: con el cargador original la garantía de tu equipo es más amplia. Si no lo sumás, te regalamos un cargador certificado.', '');
     L.push('Todos nuestros equipos están testeados' + (k.eqs.some((e) => !asis(e)) ? ' y tienen garantía iCLUB' : '') + '.');
     L.push('Precio válido hasta el ' + fHasta(hastaDe(q)) + '.');
     L.push('Los pesos están calculados con el dólar a ' + ars(k.rate) + '. Si el dólar cambia, cambia el precio en pesos.');
@@ -106,7 +110,7 @@
     logo(g, P, 64, 76); const tag = 'Usados testeados'; setF(g, 26, 500); const tw = g.measureText(tag).width + 26 * 1.3; pill(g, tag, W - P - tw, 78, 26, INK, SOFT, null, 500);
     let y = 262; const nom = A.first(q.name || ''); T(g, 'Hola' + (nom ? ' ' + nom : ''), P, y, 80, INK, 600, 'left', W - 2 * P); y += 58; T(g, 'Tu cotización · ' + new Date(q.creada || Date.now()).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' }), P, y, 34, GR, 300, 'left', W - 2 * P); y += 50;
     if (k.canjeArs > 0) { const t = 'Tomamos tu ' + (q.canje.desc || 'equipo') + ' en ' + ars(k.canjeArs); g.fillStyle = SOFT; rr(g, P, y, W - 2 * P, 92, 30); g.fill(); T(g, t, W / 2, y + 58, 34, '#248a3d', 500, 'center', W - 2 * P - 48); y += 118; }
-    const foot = 352, n = k.eqs.length, gap = 26, iw0 = W - 2 * P - 88, sem = q.semanal !== false;
+    const cg = cargOn(q), foot = 352 + (cg ? 250 : 0), n = k.eqs.length, gap = 26, iw0 = W - 2 * P - 88, sem = q.semanal !== false;
     if (n === 1) k.eqs[0].reco = false; /* con un solo equipo no hace falta marcar el recomendado */
     const chips = (e) => lvl >= 2 ? [] : [batTxt(e) ? ['Batería ' + batTxt(e) + '%', INK, '#fff', LINE] : null, e.estado ? [e.estado, INK, '#fff', LINE] : null, e.gar && !asis(e) ? [e.gar.replace('Garantía iCLUB', 'Garantía'), INK, '#fff', LINE] : null].concat((e.accL || []).map((a) => ['+ ' + (a.qty > 1 ? a.qty + ' ' : '') + a.name, ACC, '#fff', '#b3d4ff'])).filter(Boolean);
     const mainDe = (e) => e.cuotas.find((c) => c.n === e.principal) || e.cuotas[0];
@@ -142,7 +146,16 @@
       y += ch + gap;
     });
     /* Pie */
-    let fy = H - foot + 40; T(g, 'Cotizado con el dólar a ' + ars(k.rate) + '.', W / 2, fy, 30, INK, 600, 'center', W - 2 * P); fy += 38; T(g, 'Si el dólar cambia, cambia el valor de esta cotización.', W / 2, fy, 26, GR, 400, 'center', W - 2 * P); fy += 12;
+    let fy = H - foot + 40;
+    if (cg) { const by = H - foot + 6, bh = 224, bx = P, bw = W - 2 * P;
+      g.fillStyle = '#f2f8ff'; rr(g, bx, by, bw, bh, 36); g.fill(); g.lineWidth = 3; g.strokeStyle = ACC; rr(g, bx, by, bw, bh, 36); g.stroke();
+      setF(g, 22, 700); const et = 'RECOMENDADO', ew = g.measureText(et).width + 34; g.fillStyle = ACC; rr(g, bx + 36, by + 26, ew, 38, 19); g.fill(); T(g, et, bx + 36 + ew / 2, by + 52, 22, '#fff', 700, 'center');
+      T(g, '+ ' + ars(A.num(q.cargMonto)), bx + bw - 36, by + 58, 40, ACC, 700, 'right');
+      T(g, 'Sumá el cargador original', bx + 36, by + 108, 38, INK, 650, 'left', bw - 72);
+      T(g, 'Con el cargador original tu equipo tiene una garantía más amplia.', bx + 36, by + 152, 28, GR, 400, 'left', bw - 72);
+      T(g, 'Si no lo sumás, te regalamos un cargador certificado.', bx + 36, by + 192, 28, GR, 400, 'left', bw - 72);
+      fy = by + bh + 58; }
+    T(g, 'Cotizado con el dólar a ' + ars(k.rate) + '.', W / 2, fy, 30, INK, 600, 'center', W - 2 * P); fy += 38; T(g, 'Si el dólar cambia, cambia el valor de esta cotización.', W / 2, fy, 26, GR, 400, 'center', W - 2 * P); fy += 12;
     const badges = [['✓ Testeado', INK, '#fff', LINE]].concat(k.eqs.some((e) => !asis(e)) ? [['Garantía iCLUB', INK, '#fff', LINE]] : []).concat([['Válido hasta el ' + fHasta(hastaDe(q)), INK, '#fff', LINE]]);
     const anchoB = () => { setF(g, 26, 500); return badges.reduce((a, it) => a + g.measureText(it[0]).width + 26 * 1.3 + 12, -12); };
     if (anchoB() > W - 2 * P) badges[badges.length - 1][0] = 'Hasta ' + fHasta(hastaDe(q)).replace(/^\S+ /, '').replace(' a las', '');
@@ -180,7 +193,7 @@
       '<details class="cq-opts cq-o" data-o="canje"' + (q.oCanje || A.num(q.canje.val) > 0 ? ' open' : '') + '><summary>🔁 Le tomo un equipo (canje)' + (A.num(q.canje.val) > 0 ? ' · ' + esc(q.canje.desc || 'equipo') + ' ' + esc(q.canje.cur === 'USD' ? 'USD ' + q.canje.val : ars(A.num(q.canje.val))) : '') + '</summary><div class="cq-canje">' + inp('canje.desc', q.canje.desc, ' placeholder="¿Qué entrega? Ej: iPhone 11" aria-label="Qué entrega"') + inp('canje.val', q.canje.val, ' inputmode="decimal" placeholder="Le tomo…" aria-label="Valor de toma"') + sel('canje.cur', ['ARS', 'USD'], q.canje.cur) + '</div></details>' +
       '<details class="cq-opts cq-o" data-o="opts"' + (q.opts ? ' open' : '') + '><summary>⚙️ Más opciones · dólar ' + esc(ars(A.num(q.rate))) + (q.semanal !== false ? ' · con semanal' : '') + (q.verContado === false ? ' · sin contado' : '') + '</summary>' +
         '<div class="cq-grid4"><label class="f">Dólar del día' + inp('rate', q.rate, ' inputmode="decimal"') + '</label><label class="f">Puede pagar por mes $' + inp('presu', q.presu, ' inputmode="decimal" placeholder="opcional"') + '</label><label class="f cq-num">Válida (horas)' + inp('horas', q.horas, ' inputmode="numeric"') + '</label><label class="f">Redondear cuotas<select data-cot="redondeo">' + REDONDEOS.map((r) => '<option value="' + r[0] + '"' + (Number(q.redondeo) === r[0] ? ' selected' : '') + '>' + r[1] + '</option>').join('') + '</select></label></div>' +
-        '<label class="check cq-vercont"><input type="checkbox" data-cot="semanal"' + (q.semanal !== false ? ' checked' : '') + '> Mostrar pago semanal</label><label class="check cq-vercont"><input type="checkbox" data-cot="verContado"' + (q.verContado !== false ? ' checked' : '') + '> Mostrar precio de contado</label><label class="check cq-vercont"><input type="checkbox" data-cot="tarjeta"' + (q.tarjeta ? ' checked' : '') + '> Mostrar cuotas con tarjeta (tabla de Ajustes)</label>' +
+        '<label class="check cq-vercont"><input type="checkbox" data-cot="cargador"' + (q.cargador !== false ? ' checked' : '') + '> Recomendar cargador original</label><label class="f cq-num">Cargador original $' + inp('cargMonto', q.cargMonto, ' inputmode="decimal" placeholder="135000"') + '</label><label class="check cq-vercont"><input type="checkbox" data-cot="semanal"' + (q.semanal !== false ? ' checked' : '') + '> Mostrar pago semanal</label><label class="check cq-vercont"><input type="checkbox" data-cot="verContado"' + (q.verContado !== false ? ' checked' : '') + '> Mostrar precio de contado</label><label class="check cq-vercont"><input type="checkbox" data-cot="tarjeta"' + (q.tarjeta ? ' checked' : '') + '> Mostrar cuotas con tarjeta (tabla de Ajustes)</label>' +
         '<div class="row-flex" style="gap:8px;align-items:center"><button type="button" class="btn-2 btn-sm" data-act="cot-recargos">⚙️ Recargos de cada cuota</button><span class="tiny muted">Tocá una cuota de la lista para escribir el monto a mano.</span></div></details></div>' +
       '<datalist id="cotClients">' + Object.entries(A.db.clients || {}).slice(0, 600).map(([ph, c]) => '<option value="' + esc(c.name || '') + '" data-ph="' + esc(ph) + '">' + esc(ph) + '</option>').join('') + '</datalist><datalist id="cotStock">' + stock().map((x) => '<option value="' + esc(stockLbl(x)) + '">').join('') + '</datalist></div>'; };
   /* Partes que cambian al escribir (sin redibujar los campos: no se pierde el foco). */
